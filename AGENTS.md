@@ -40,6 +40,14 @@ Registry config: `components.json` (`@cult-ui` + default `@shadcn`).
 - DeepSeek is for live coach responses only; opening cards must not call an LLM at runtime.
 - Prefetched when a drill line starts; coach `/api/explain` + `/api/coach-chat` inject the **cached** card only (never the whole pack).
 
+### AggroChess (second, sacrificial engine)
+
+- Build: `public/engines/aggrochess.wasm` + `aggro-worker.js` (v4.6.1, GPL-3.0, see `public/engines/aggrochess-LICENSE.txt`). Not UCI: the worker calls WASM exports. A bare FEN is rejected; `set_position` needs `<fen>|`.
+- Role: **candidate generator only.** `src/lib/aggroReview.ts` asks it for a move (250 ms, ~depth 12), then Stockfish prices that move at depth 12. Never show its score as the verdict.
+- A move counts as a sacrifice when AggroChess sets its own flag **or** material is really given up once Stockfish's expected reply is played. The flag alone is too rare (measured ~8% of plies in its own games, near zero in a club game).
+- Shown only when Stockfish still rates it `>= -2.50`; the coach only calls one out at `>= -1.00` ("SAC" rows in `buildReviewPrompt`).
+- Nothing is cached or stored: the pass reruns on every review, one pass over player plies (`maxPlies: 48`).
+
 ### Visual verification: 2D mode only
 
 - Always do visual verification in **2D board mode only** - never against the 3D board.

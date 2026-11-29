@@ -6,6 +6,7 @@ import { boardToFen, positionToSquare } from '@/lib/fenBridge'
 import { mateLeadPawns } from '@/lib/evalGraphScale'
 import { loadExplorerRatings, loadExplorerSpeeds } from '@/lib/explorerFilterPrefs'
 import { fetchLichessExplorer } from '@/lib/lichessExplorer'
+import type { AggroSuggestion } from '@/lib/aggroReview'
 import {
   REVIEW_ANALYSIS,
   stockfishOpponent,
@@ -109,6 +110,8 @@ export type ReviewPly = {
   /** UCI of the engine's best move from this ply's position. */
   bestUci?: string
   bestEval?: string
+  /** AggroChess sacrifice candidate for this position, priced by Stockfish. */
+  aggro?: AggroSuggestion
 }
 
 export type ReviewOutcome = 'win' | 'loss' | 'draw'
@@ -543,6 +546,11 @@ export function pliesForCoachApi(plies: ReviewPly[]): Array<{
   winRate?: number
   playRate?: number
   games?: number
+  /** Sacrificial move an aggressive engine picked, already priced by Stockfish. */
+  aggroSan?: string
+  aggroEval?: string
+  aggroSac?: boolean
+  aggroMissed?: boolean
 }> {
   return plies.map((p) => ({
     ply: p.ply,
@@ -558,6 +566,10 @@ export function pliesForCoachApi(plies: ReviewPly[]): Array<{
     winRate: p.stats?.winRate,
     playRate: p.stats?.playRate,
     games: p.stats?.games,
+    aggroSan: p.aggro?.san,
+    aggroEval: p.aggro?.evalLabel ?? undefined,
+    aggroSac: p.aggro ? true : undefined,
+    aggroMissed: p.aggro ? p.aggro.missed : undefined,
   }))
 }
 
@@ -582,6 +594,11 @@ export function formatReviewBriefForCoach(report: AnalysisReport): string {
     const tag = p.tag ? ` [${p.tag}]` : ''
     const alt =
       p.bestSan && p.bestSan !== p.san ? ` engine ${p.bestSan}` : ''
+    const sac = p.aggro
+      ? ` SAC ${p.aggro.san}${p.aggro.evalLabel ? ` (${p.aggro.evalLabel})` : ''}${
+          p.aggro.missed ? ' missed' : ' played'
+        }`
+      : ''
     const played = pct(p.stats?.playRate)
     const wins = pct(p.stats?.winRate)
     const stats =
@@ -590,7 +607,7 @@ export function formatReviewBriefForCoach(report: AnalysisReport): string {
         : played
           ? ` played ${played}`
           : ''
-    return `${p.moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${alt}${stats}`
+    return `${p.moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${alt}${sac}${stats}`
   }
 
   const notable = report.plies

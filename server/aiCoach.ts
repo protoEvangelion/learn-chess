@@ -147,6 +147,29 @@ function coachError(error: unknown): Error {
 }
 
 /**
+ * Total wall clock the coach may spend, retry included. Vercel kills the
+ * function at maxDuration (60 s in vercel.json); a kill mid-stream reaches the
+ * browser as a dropped connection (Safari: "Load failed"), so the engine must
+ * always give up and answer first. Keep this well under the platform cap.
+ */
+const COACH_BUDGET_MS = 42_000
+/** Do not start a second attempt with less than this much budget left. */
+const COACH_RETRY_MIN_MS = 12_000
+
+/**
+ * Last-resort recovery: the sentence filter can drop every sentence of a real
+ * answer ("Let's look at the queen…", "Actually…"), which used to surface as
+ * "AI Gateway returned no text" for exactly the long questions players ask.
+ * Keep the text, drop only the sentences that are unmistakably self-talk.
+ */
+function salvageAnswer(text: string): string {
+  const sentences = text.split(/(?<=[.!?])\s+/)
+  const kept = sentences.filter((s) => s.trim() && !DELIBERATION_START.test(s.trim()))
+  const salvaged = kept.join(' ').trim()
+  return salvaged || text.trim()
+}
+
+/**
  * One model call at low thinking. Returns the answer text only.
  * Reasoning tokens are not shown to the player.
  */
@@ -154,35 +177,58 @@ async function readCoachAnswer(
   prompt: string,
   signal: AbortSignal,
   onDelta: (text: string) => void,
+  budgetMs: number,
 ): Promise<string> {
-  const result = streamText({
-    model: EXPLAIN_MODEL,
-    prompt,
-    abortSignal: signal,
-    maxOutputTokens: 8_000,
-    timeout: 55_000,
-    reasoning: COACH_REASONING,
-  })
+  // Own controller so a budget timeout can be told apart from a client cancel.
+  const attempt = new AbortController()
+  let timedOut = false
+  const onOuterAbort = () => attempt.abort()
+  signal.addEventListener('abort', onOuterAbort, { once: true })
+  const timer = setTimeout(() => {
+    timedOut = true
+    attempt.abort()
+  }, Math.max(1_000, budgetMs))
 
-  const filter = createAnswerFilter(onDelta)
-  for await (const part of result.stream) {
-    if (part.type === 'error') throw part.error
-    // Reasoning parts are the model's private scratchpad — never forward them.
-    if (part.type !== 'text-delta') continue
-    const text = deltaText(part)
-    if (!text) continue
-    filter.push(text)
-  }
-  let assembled = filter.end()
-  if (!assembled) {
-    const full = (await result.text).trim()
-    if (full) {
-      const fallback = createAnswerFilter(onDelta)
-      fallback.push(full)
-      assembled = fallback.end()
+  try {
+    const result = streamText({
+      model: EXPLAIN_MODEL,
+      prompt,
+      abortSignal: attempt.signal,
+      maxOutputTokens: 8_000,
+      reasoning: COACH_REASONING,
+    })
+
+    const filter = createAnswerFilter(onDelta)
+    for await (const part of result.stream) {
+      if (part.type === 'error') throw part.error
+      // Reasoning parts are the model's private scratchpad — never forward them.
+      if (part.type !== 'text-delta') continue
+      const text = deltaText(part)
+      if (!text) continue
+      filter.push(text)
     }
+    let assembled = filter.end()
+    if (!assembled) {
+      const full = (await result.text).trim()
+      if (full) {
+        assembled = salvageAnswer(full)
+        // Nothing has been streamed yet, so emitting the salvaged text here
+        // cannot duplicate anything the player already saw.
+        if (assembled) onDelta(assembled)
+      }
+    }
+    return assembled
+  } catch (error) {
+    if (timedOut) {
+      throw new Error(
+        'The coach ran out of time on that answer. Ask again, or split it into a smaller question.',
+      )
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', onOuterAbort)
   }
-  return assembled
 }
 
 export function streamCoachAsk(
@@ -194,15 +240,25 @@ export function streamCoachAsk(
   const controller = new AbortController()
 
   const done = (async () => {
+    const started = Date.now()
+    const left = () => COACH_BUDGET_MS - (Date.now() - started)
     try {
-      let text = await readCoachAnswer(prompt, controller.signal, onDelta)
+      let text = await readCoachAnswer(
+        prompt,
+        controller.signal,
+        onDelta,
+        left(),
+      )
       // Low thinking can still come back as reasoning with an empty answer.
       // One more try, still at low — never drop back to reasoning: 'none'.
-      if (!text && !controller.signal.aborted) {
+      // Only when there is budget left: a retry that overruns the platform cap
+      // is what turns a slow answer into a dead connection.
+      if (!text && !controller.signal.aborted && left() > COACH_RETRY_MIN_MS) {
         text = await readCoachAnswer(
           `${prompt}\n\nThe last reply had no answer text. Reply again with the answer in the normal message.`,
           controller.signal,
           onDelta,
+          left(),
         )
       }
       if (!text) throw new Error('AI Gateway returned no text')

@@ -2607,6 +2607,52 @@ body.is-review-coach-resizing canvas {
   background: color-mix(in srgb, #4ade80 36%, transparent);
 }
 
+/* AggroChess line: a different question than "best move", so a different lane. */
+.analysis-move-table tbody tr.is-aggro {
+  background: color-mix(in srgb, var(--sw-magenta) 18%, transparent);
+  box-shadow: inset 3px 0 0 var(--sw-magenta);
+}
+
+.analysis-move-table tbody tr.is-aggro:hover {
+  background: color-mix(in srgb, var(--sw-magenta) 28%, transparent);
+}
+
+.analysis-move-aggro-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--sw-magenta);
+  cursor: help;
+}
+
+.analysis-move-aggro {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: 0.3rem;
+  padding: 0 0.25rem;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--sw-magenta) 45%, transparent);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  color: var(--sw-magenta);
+  cursor: help;
+  white-space: nowrap;
+}
+
+.analysis-move-aggro.is-found {
+  border-color: color-mix(in srgb, var(--sw-teal) 55%, transparent);
+  color: var(--sw-teal);
+}
+
+.analysis-move-aggro-san {
+  font-weight: 600;
+}
+
+.analysis-move-aggro-eval {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
 .analysis-move-table-tag {
   margin-left: 0.35rem;
   font-size: 0.68rem;

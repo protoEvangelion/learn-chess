@@ -17,8 +17,10 @@ import {
   Play,
   SkipBack,
   SkipForward,
+  Swords,
 } from 'lucide-react'
 import { PanelResizeHandle } from '@/components/PanelResizeHandle'
+import { aggroTooltip } from '@/lib/aggroReview'
 import { CoachResizeHandle } from '@/components/CoachResizeHandle'
 import { EditBoardDialog } from '@/components/EditBoardDialog'
 import {
@@ -369,6 +371,8 @@ type ChoiceRow = {
   engineLabel: string | null
   engineTip: string | null
   marks: MoveMark[]
+  /** Row came from the aggressive engine, not the explorer or Stockfish. */
+  aggro?: boolean
 }
 
 function sanKey(san: string) {
@@ -501,6 +505,41 @@ function choiceRowsForPly(
   return rows
 }
 
+/**
+ * The aggressive engine's sacrifice as one extra explorer line, so it sits next
+ * to the popular moves instead of replacing one of them.
+ */
+function withAggroRow(rows: ChoiceRow[], ply: ReviewPly): ChoiceRow[] {
+  const suggestion = ply.aggro
+  if (!suggestion) return rows
+  const key = sanKey(suggestion.san)
+  const index = rows.findIndex((row) => sanKey(row.san) === key)
+  // The same move is often already listed (and already has a Stockfish score),
+  // so mark that row instead of printing the move twice.
+  if (index !== -1) {
+    const next = rows.slice()
+    next[index] = {
+      ...next[index],
+      aggro: true,
+      engineTip: aggroTooltip(suggestion),
+    }
+    return next
+  }
+  return [
+    ...rows,
+    {
+      san: suggestion.san,
+      pct: null,
+      games: null,
+      engine: false,
+      engineLabel: suggestion.evalLabel,
+      engineTip: aggroTooltip(suggestion),
+      marks: [],
+      aggro: true,
+    },
+  ]
+}
+
 function MoveChoices({
   ply,
   onPreviewMove,
@@ -598,6 +637,8 @@ function MoveChoices({
     return () => controller.abort()
   }, [ply.bestSan, ply.color, ply.fen, ply.san])
 
+  const displayRows = withAggroRow(rows, ply)
+
   return (
     <div
       className="analysis-move-detail"
@@ -609,10 +650,10 @@ function MoveChoices({
       {status === 'error' && rows.length === 0 ? (
         <p className="analysis-move-detail-meta">Couldn’t read the explorer.</p>
       ) : null}
-      {status === 'ready' && rows.length === 0 ? (
+      {status === 'ready' && displayRows.length === 0 ? (
         <p className="analysis-move-detail-meta">No games in this position.</p>
       ) : null}
-      {rows.length > 0 ? (
+      {displayRows.length > 0 ? (
         <table className="analysis-move-table">
           <thead>
             <tr>
@@ -623,13 +664,14 @@ function MoveChoices({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => {
+            {displayRows.map((row) => {
               const played = sanKey(row.san) === sanKey(ply.san)
               return (
                 <tr
                   key={row.san}
                   className={[
                     row.engine ? 'is-engine' : '',
+                    row.aggro ? 'is-aggro' : '',
                     played ? 'is-played' : '',
                   ]
                     .filter(Boolean)
@@ -654,6 +696,16 @@ function MoveChoices({
                             {MOVE_MARK_GLYPH[mark]}
                           </span>
                         ))}
+                      </span>
+                    ) : null}
+                    {row.aggro ? (
+                      <span
+                        className="analysis-move-aggro-icon"
+                        role="img"
+                        aria-label="AggroChess sacrifice"
+                        title={row.engineTip ?? 'AggroChess sacrifice'}
+                      >
+                        <Swords size={12} aria-hidden />
                       </span>
                     ) : null}
                     {played ? (
@@ -1138,6 +1190,27 @@ export const AnalysisDialog: FC<Props> = ({
                             {ply.bestSan}
                           </span>
                         )}
+                        {ply.aggro ? (
+                          <span
+                            className={[
+                              'analysis-move-aggro',
+                              ply.aggro.played ? 'is-found' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                            title={aggroTooltip(ply.aggro)}
+                          >
+                            <Swords size={11} aria-hidden />
+                            <span className="analysis-move-aggro-san">
+                              {ply.aggro.san}
+                            </span>
+                            {ply.aggro.evalLabel ? (
+                              <span className="analysis-move-aggro-eval">
+                                {ply.aggro.evalLabel}
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : null}
                       </button>
                     )
                     return (

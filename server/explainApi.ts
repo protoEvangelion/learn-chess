@@ -116,6 +116,12 @@ export type ReviewPlyPayload = {
   winRate?: number
   /** Opener games behind those numbers. */
   games?: number
+  /** Sacrificial move an aggressive engine picked, priced by Stockfish. */
+  aggroSan?: string
+  aggroEval?: string
+  aggroSac?: boolean
+  /** True when the human did not play that sacrifice. */
+  aggroMissed?: boolean
 }
 
 export type ReviewRequest = {
@@ -500,7 +506,11 @@ export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): st
         : played
           ? ` opener: played ${played}${games}`
           : ''
-    return `${moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${evals}${best}${stats} | ${p.fen}`
+    const sac =
+      p.aggroSac && p.aggroSan
+        ? ` SAC ${p.aggroSan}${p.aggroEval ? ` (${p.aggroEval})` : ''}${p.aggroMissed ? ' not played' : ' played'}`
+        : ''
+    return `${moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${evals}${best}${sac}${stats} | ${p.fen}`
   })
 
   return [
@@ -508,7 +518,10 @@ export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): st
     reviewCoachVoice(body.playerColor),
     `You are coaching ${you} (the human). “You” means ${you} for this whole review. Describe the opponent as “they”. Do not refuse to say what they did.`,
     'The move list, tags, engine moves, opener win rates, and FENs below are ground truth — do not invent what happened.',
-    'Each row is one played move: move number, who, SAN, quality tag, eval, engine best, and opener stats.',
+    'Each row is one played move: move number, who, SAN, quality tag, eval, engine best, opener stats, and SAC when present.',
+    'SAC <move> (<eval>) is a sacrifice an aggressive engine chose in that position, already priced by Stockfish from your side. Do not treat it as the best move.',
+    'If any SAC eval is -1.00 or better, name the single best sacrifice you missed in sentence 1: the move and the one reason it works (king safety, no defenders, a piece that cannot come back). At most one SAC mention in the whole card.',
+    'If every SAC eval is worse than -1.00, or there is no SAC row, say nothing about sacrifices. Never invent one.',
     'You may cite a move number and SAN from that list (for example “7.Qe1” or “the knight on g6”).',
     'Never invent a move, a tag, or a win rate that is not in the list. If a row has no opener stats, do not quote a percentage for it.',
     'Talk in ideas a beginner can picture on the board too:',
@@ -803,6 +816,19 @@ function sendJson(
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json')
   res.end(JSON.stringify(body))
+}
+
+/**
+ * SSE comment frames every 10 s of silence. A long model call would otherwise
+ * sit idle past the proxy idles timeout, and the client would see a dead
+ * connection instead of an answer. Comment lines are ignored by the client
+ * parser (it only reads lines starting with "data:").
+ */
+function keepAlive(res: import('http').ServerResponse): () => void {
+  const timer = setInterval(() => {
+    if (!res.writableEnded) res.write(': keep-alive\n\n')
+  }, 10_000)
+  return () => clearInterval(timer)
 }
 
 const CHESSCOM_URL_RE =
@@ -1600,11 +1626,13 @@ export async function handleExplainApi(
             }
 
             send({ type: 'model', model: EXPLAIN_MODEL, gameId: body.gameId })
+            const stopKeepAlive = keepAlive(res)
 
             const stream = streamCoachAsk(
               buildChatPrompt(body, openingBrief),
               (text) => send({ type: 'delta', text }),
               (fullText) => {
+                stopKeepAlive()
                 send({
                   type: 'done',
                   text: dropIllegalSuggestions(body.fen, fullText),
@@ -1612,6 +1640,7 @@ export async function handleExplainApi(
                 res.end()
               },
               (err) => {
+                stopKeepAlive()
                 send({ type: 'error', error: err.message })
                 res.end()
               },
@@ -1656,14 +1685,17 @@ export async function handleExplainApi(
             send({ type: 'model', model: EXPLAIN_MODEL, gameId: body.gameId })
 
             const openingFacts = await reviewOpeningFacts(body)
+            const stopKeepAlive = keepAlive(res)
             const stream = streamCoachAsk(
               buildReviewPrompt(body, openingFacts),
               (text) => send({ type: 'delta', text }),
               (fullText) => {
+                stopKeepAlive()
                 send({ type: 'done', text: fullText })
                 res.end()
               },
               (err) => {
+                stopKeepAlive()
                 send({ type: 'error', error: err.message })
                 res.end()
               },

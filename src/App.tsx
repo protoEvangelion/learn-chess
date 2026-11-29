@@ -71,6 +71,7 @@ import {
 } from '@/lib/stockfishOpponent'
 import { uciToSquares } from '@/lib/uci'
 import { useExplorerEngineMove } from '@/lib/useExplorerEngineMove'
+import { attachAggroMoves } from '@/lib/aggroReview'
 import { EndGameOverlay, outcomeFromResult } from '@/EndGameOverlay'
 import { parseCoachExplain } from '@/lib/coachTips'
 import {
@@ -276,6 +277,24 @@ async function readCoachExplanation(res: Response): Promise<string> {
     throw new Error('Coach reply was not in the expected format')
   }
   return explained.explanation
+}
+
+/**
+ * The function has 60 s on Vercel. A long question can hit that cap, and the
+ * killed response reaches the browser as a dropped connection - Safari words
+ * it "Load failed", Chrome "Failed to fetch". Show the player what happened.
+ */
+function friendlyFetchError(err: unknown): string | null {
+  const raw = err instanceof Error ? err.message : ''
+  if (
+    err instanceof TypeError ||
+    /load failed|failed to fetch|network ?error|fetch failed|terminated|socket|connection/i.test(
+      raw,
+    )
+  ) {
+    return 'The coach lost the connection before it finished. Ask again, or try a shorter question.'
+  }
+  return null
 }
 
 function gameOverFromBoard(board: Board, turn: Color): GameOver | null {
@@ -1841,6 +1860,7 @@ export default function App() {
         const decoder = new TextDecoder()
         let buffer = ''
         let assembled = ''
+        let sawDone = false
         while (true) {
           const { done, value } = await reader.read()
           if (done) break
@@ -1863,6 +1883,7 @@ export default function App() {
                 ),
               )
             } else if (payload.type === 'done') {
+              sawDone = true
               if (payload.text) assembled = payload.text
               const snapshot = assembled
               setCoachChat((prev) =>
@@ -1877,14 +1898,19 @@ export default function App() {
         }
 
         if (!assembled.trim()) {
-          throw new Error('Empty coach reply')
+          throw new Error(
+            sawDone
+              ? 'The coach had nothing to add. Ask again.'
+              : 'The coach timed out before it answered. Ask again, or try a shorter question.',
+          )
         }
         setCoachChatStatus('idle')
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return
         setCoachChatStatus('error')
         setCoachChatError(
-          err instanceof Error ? err.message : 'Chat failed',
+          friendlyFetchError(err) ??
+            (err instanceof Error ? err.message : 'Chat failed'),
         )
         setCoachChat((prev) =>
           prev.filter((m) => m.id !== assistantId || m.text.trim()),
@@ -1994,8 +2020,17 @@ export default function App() {
           controller.signal,
         )
 
+        setReviewProgress('Looking for sacrifices…')
+        const withAggro = await attachAggroMoves(
+          tagged,
+          controller.signal,
+          (done, total) => {
+            setReviewProgress(`Looking for sacrifices ${done}/${total}…`)
+          },
+        )
+
         setReviewProgress('Reading opener stats…')
-        const withStats = await attachExplorerStats(tagged, controller.signal)
+        const withStats = await attachExplorerStats(withAggro, controller.signal)
 
         const summary = buildReportSummary(withStats)
         const report: AnalysisReport = {
@@ -2045,7 +2080,10 @@ export default function App() {
           if (controller.signal.aborted) return
           if (err instanceof DOMException && err.name === 'AbortError') return
           setCoachStatus('error')
-          setCoachError(err instanceof Error ? err.message : 'Game review failed')
+          setCoachError(
+            friendlyFetchError(err) ??
+              (err instanceof Error ? err.message : 'Game review failed'),
+          )
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return
