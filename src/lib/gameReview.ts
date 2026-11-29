@@ -428,6 +428,8 @@ export async function analyzeGamePlies(
   finalFen: string,
   onProgress: (done: number, total: number) => void,
   signal?: AbortSignal,
+  /** Called with each finished ply so the report can paint while it is built. */
+  onPly?: (ply: ReviewPly, done: number, total: number) => void,
 ): Promise<ReviewPly[]> {
   const total = plies.length
   let done = 0
@@ -452,6 +454,7 @@ export async function analyzeGamePlies(
 
     if (!before || !after) {
       out.push(ply)
+      onPly?.(ply, done, total)
       continue
     }
 
@@ -476,7 +479,7 @@ export async function analyzeGamePlies(
         : 'best'
       : tagFromLossCp(lossCp, missedMate, i)
 
-    out.push({
+    const graded: ReviewPly = {
       ...ply,
       tag,
       lossCp,
@@ -485,7 +488,9 @@ export async function analyzeGamePlies(
       bestSan: sanForUci(ply.fen, before.uci),
       bestUci: before.uci,
       bestEval: before.evalLabel,
-    })
+    }
+    out.push(graded)
+    onPly?.(graded, done, total)
   }
 
   return out
@@ -586,45 +591,46 @@ export function formatReviewBriefForCoach(report: AnalysisReport): string {
       : 'n/a'
   const pct = (value: number | undefined) =>
     typeof value === 'number' && Number.isFinite(value)
-      ? `${(value * 100).toFixed(1)}%`
-      : null
-
-  const moveLine = (p: (typeof report.plies)[number]) => {
-    const who = p.by === 'player' ? 'YOU' : 'OPPONENT'
-    const tag = p.tag ? ` [${p.tag}]` : ''
-    const alt =
-      p.bestSan && p.bestSan !== p.san ? ` engine ${p.bestSan}` : ''
-    const sac = p.aggro
-      ? ` SAC ${p.aggro.san}${p.aggro.evalLabel ? ` (${p.aggro.evalLabel})` : ''}${
-          p.aggro.missed ? ' missed' : ' played'
-        }`
+      ? `${Math.round(value * 100)}%`
       : ''
+
+  const TAGS: Record<string, string> = {
+    inaccuracy: 'I',
+    mistake: 'M',
+    blunder: 'X',
+  }
+
+  /** Same one-line format the review card uses, so the coach reads one dialect. */
+  const tiny = (p: (typeof report.plies)[number]) => {
+    const parts = [`${p.moveNo}${p.color === 'black' ? '...' : '.'}`, p.san]
+    const code = p.tag ? TAGS[p.tag] : ''
+    if (code) parts.push(code)
+    parts.push(p.by === 'player' ? 'you' : 'opp')
+    if (p.playedEval) parts.push(`e${p.playedEval}`)
+    if (p.bestSan && p.bestSan !== p.san) {
+      parts.push(`best:${p.bestSan}${p.bestEval ? `(${p.bestEval})` : ''}`)
+    }
+    if (p.aggro) {
+      parts.push(
+        `sac:${p.aggro.san}${p.aggro.evalLabel ? `(${p.aggro.evalLabel})` : ''}${
+          p.aggro.missed ? '' : '=played'
+        }`,
+      )
+    }
     const played = pct(p.stats?.playRate)
     const wins = pct(p.stats?.winRate)
-    const stats =
-      played && wins
-        ? ` played ${played}, wins ${wins}`
-        : played
-          ? ` played ${played}`
-          : ''
-    return `${p.moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${alt}${sac}${stats}`
+    if (played && wins) parts.push(`o${played}/${wins}`)
+    return parts.join(' ')
   }
 
   const notable = report.plies
     .filter(
       (p) =>
-        p.by === 'player' &&
-        p.tag &&
-        (p.tag === 'best' ||
-          p.tag === 'inaccuracy' ||
-          p.tag === 'mistake' ||
-          p.tag === 'blunder'),
+        (p.tag && p.tag in TAGS) || (p.tag === 'best' && p.by === 'player') || p.aggro,
     )
     .slice(0, 20)
-    .map(moveLine)
+    .map(tiny)
 
-  // The whole game as one PGN line, plus the tagged rows in detail. Sending a
-  // row per ply (with FEN) made a long game a big prompt for one short answer.
   const pgn = report.plies
     .map((p, index) => {
       const head =
@@ -641,10 +647,12 @@ export function formatReviewBriefForCoach(report: AnalysisReport): string {
     `You played as ${you}.`,
     `Players: ${report.whiteName ?? 'White'} vs ${report.blackName ?? 'Black'}.`,
     `Accuracy — White ${wAcc}, Black ${bAcc}.`,
+    'Format: <move> <san> [I|M|X] [you|opp] e<eval> best:<move>(<eval>) sac:<move>(<eval>) o<played%>/<win%>.',
+    'best = Stockfish (strongest engine). sac = the sacrifice engine (Tal-style attacker); not the best move, only mention it when its e is -1.00 or better.',
     `Full game (PGN): ${pgn}`,
     notable.length
-      ? `Tagged moves (move, who, SAN, tag, engine best, SAC, opener play/win rate):\n${notable.join('\n')}`
-      : 'No tagged player moves to highlight.',
+      ? `Tagged moves:\n${notable.join('\n')}`
+      : 'No tagged moves to highlight.',
   ]
     .filter(Boolean)
     .join('\n')

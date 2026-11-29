@@ -83,6 +83,7 @@ import {
   formatReviewBriefForCoach,
   pliesForCoachApi,
   type AnalysisReport,
+  type ReviewPly,
 } from '@/lib/gameReview'
 import { loadLatestChessComPgn } from '@/lib/chessComLatest'
 import {
@@ -2026,6 +2027,30 @@ export default function App() {
         const plies = buildPlyTimeline(hist, color)
         setReviewProgress(`Analyzing moves 0/${plies.length}…`)
 
+        // Progressive report: publish what has been graded so far so the move
+        // list and eval graph paint while the engine is still working, and the
+        // board/charts stay usable instead of staring at a spinner.
+        setCoachExplanation(null)
+        setCoachStatus('loading')
+        const painted: ReviewPly[] = []
+        let lastPaint = 0
+        const publish = (force = false) => {
+          const now = performance.now()
+          if (!force && now - lastPaint < 120) return
+          lastPaint = now
+          setAnalysisReport({
+            plies: painted.slice(),
+            summary: buildReportSummary(painted),
+            whiteName,
+            blackName,
+            playerColor: color,
+          })
+        }
+        const paintPly = (ply: ReviewPly, done: number, total: number) => {
+          painted.push(ply)
+          publish(done === total)
+        }
+
         // The sacrifice pass runs at the same time as the rating pass: two
         // separate WASM workers, so the aggro searches overlap with Stockfish
         // instead of doubling the wait. Its Stockfish pricing calls queue
@@ -2057,6 +2082,7 @@ export default function App() {
             reviewFen,
             ratingProgress,
             controller.signal,
+            paintPly,
           ),
           aggroPromise,
         ])

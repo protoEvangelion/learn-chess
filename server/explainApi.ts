@@ -484,11 +484,6 @@ async function reviewOpeningFacts(body: ReviewRequest): Promise<string> {
   ].join('\n')
 }
 
-function pct(value: number | undefined): string | null {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null
-  return `${(value * 100).toFixed(1)}%`
-}
-
 /** SAN move order, numbered like a PGN. The compact ground truth for the game. */
 function pgnFromPlies(plies: ReviewPlyPayload[]): string {
   const out: string[] = []
@@ -504,68 +499,90 @@ function pgnFromPlies(plies: ReviewPlyPayload[]): string {
   return out.join(' ')
 }
 
-const KEY_TAGS = new Set(['inaccuracy', 'mistake', 'blunder'])
+const KEY_TAGS: Record<string, string> = {
+  inaccuracy: 'I',
+  mistake: 'M',
+  blunder: 'X',
+}
 const MAX_KEY_ROWS = 20
+
+/** Compact eval: "e-0.35", "e+5.10", "eM3" - always from the mover's side. */
+function tinyEval(label: string | undefined): string {
+  const value = label?.trim()
+  if (!value) return ''
+  if (value === '#') return 'e#'
+  const mate = value.match(/^-?M\d+$/i)
+  if (mate) return `e${value}`
+  return `e${value}`
+}
+
+/**
+ * Our own one-line format for a judged ply. Short enough that a long game costs
+ * almost nothing, explicit enough that the model cannot misread which engine is
+ * which:
+ *
+ *   15. Bxd7+ X e-0.40 best:Bxf6(+5.10)
+ *   13. Rxd7 I e+4.50 sac:Rd5(+3.20) o12/48
+ */
+function tinyMoveLine(p: ReviewPlyPayload): string {
+  const moveNo = p.moveNo ?? Math.ceil(p.ply / 2)
+  const parts: string[] = [`${moveNo}${p.color === 'black' ? '...' : '.'}`, p.san]
+  const code = p.tag ? KEY_TAGS[p.tag] : ''
+  if (code) parts.push(code)
+  parts.push(p.by === 'opponent' ? 'opp' : 'you')
+  const evals = tinyEval(p.playedEval)
+  if (evals) parts.push(evals)
+  if (p.bestSan && p.bestSan !== p.san) {
+    parts.push(`best:${p.bestSan}${p.bestEval ? `(${p.bestEval})` : ''}`)
+  }
+  if (p.aggroSac && p.aggroSan) {
+    const played = p.aggroMissed === false ? '=played' : ''
+    parts.push(`sac:${p.aggroSan}${p.aggroEval ? `(${p.aggroEval})` : ''}${played}`)
+  }
+  if (typeof p.playRate === 'number' && typeof p.winRate === 'number') {
+    parts.push(
+      `o${Math.round(p.playRate * 100)}/${Math.round(p.winRate * 100)}`,
+    )
+  }
+  return parts.join(' ')
+}
 
 export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): string {
   const you = body.playerColor === 'white' ? 'White' : 'Black'
-  // Pass the game as a PGN move order and only expand the rows that carry a
-  // judgement. A row per ply with a FEN each made a 120-ply game a huge prompt;
-  // the model still needs the exact facts (tag, eval, engine best, opener stats)
-  // for the moments it is allowed to talk about, and nothing else.
+  const other = you === 'White' ? 'Black' : 'White'
+  // The whole game as PGN, then one tiny line per ply that carries a judgement
+  // or a sacrifice. No per-ply FENs, no repeated labels: a 120-ply game used to
+  // cost ~6.5k tokens and now costs well under 2k.
   const pgn = pgnFromPlies(body.plies)
   const keyRows = body.plies
-    .filter(
-      (p) =>
-        (p.tag && KEY_TAGS.has(p.tag)) || (p.aggroSac && p.aggroSan),
-    )
+    .filter((p) => (p.tag && p.tag in KEY_TAGS) || (p.aggroSac && p.aggroSan))
     .slice(0, MAX_KEY_ROWS)
-
-  const keyLines = keyRows.map((p) => {
-    const who = p.by === 'player' ? `YOU (${you})` : 'OPPONENT'
-    const moveNo = p.moveNo ?? Math.ceil(p.ply / 2)
-    const tag = p.tag ? ` [${p.tag}]` : ''
-    const best =
-      p.bestSan && p.bestSan !== p.san
-        ? ` engine best ${p.bestSan}${p.bestEval ? ` (${p.bestEval})` : ''}`
-        : ''
-    const evals = p.playedEval ? ` eval ${p.playedEval}` : ''
-    const played = pct(p.playRate)
-    const wins = pct(p.winRate)
-    const games =
-      typeof p.games === 'number' && Number.isFinite(p.games)
-        ? ` of ${p.games} games`
-        : ''
-    const stats =
-      played && wins
-        ? ` opener: played ${played}${games}, wins ${wins}`
-        : played
-          ? ` opener: played ${played}${games}`
-          : ''
-    const sac =
-      p.aggroSac && p.aggroSan
-        ? ` SAC ${p.aggroSan}${p.aggroEval ? ` (${p.aggroEval})` : ''}${p.aggroMissed ? ' not played' : ' played'}`
-        : ''
-    return `${moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${evals}${best}${sac}${stats} | ${p.fen}`
-  })
+  const keyLines = keyRows.map((p) => tinyMoveLine(p))
 
   return [
     'You are a friendly chess coach helping a beginner–club player review a finished game.',
     reviewCoachVoice(body.playerColor),
     `You are coaching ${you} (the human). “You” means ${you} for this whole review. Describe the opponent as “they”. Do not refuse to say what they did.`,
-    'GAME PGN is the full move order. KEY MOMENTS expands only the plies that carry a judgement (inaccuracy/mistake/blunder) or a sacrifice.',
-    'Both sections are ground truth - do not invent what happened.',
-    'SAC <move> (<eval>) is a sacrifice an aggressive engine chose in that position, already priced by Stockfish from your side. Do not treat it as the best move.',
-    'If any SAC eval is -1.00 or better, name the single best sacrifice you missed in sentence 1: the move and the one reason it works (king safety, no defenders, a piece that cannot come back). At most one SAC mention in the whole card.',
-    'If every SAC eval is worse than -1.00, or there is no SAC, say nothing about sacrifices. Never invent one.',
-    'You may cite a move number and SAN from the PGN (for example “7.Qe1” or “the knight on g6”).',
-    'Never invent a move, a tag or a win rate. Only quote an opener percentage that appears in a KEY MOMENTS row.',
-    'Talk in ideas a beginner can picture on the board too:',
-    'pieces, files, king safety, pawn weaknesses, development, checks, captures, hanging pieces.',
+    '',
+    '--- READ THIS FORMAT FIRST (two sections, both ground truth) ---',
+    'GAME: the full move order as PGN. It tells you what was played; it carries no judgement.',
+    'MOVES: one line per ply that matters, in this exact shape:',
+    '  15. Bxd7+ X e-0.40 best:Bxf6(+5.10)',
+    '  13. Rxd7 I e+4.50 sac:Rd5(+3.20) o12/48',
+    '  <move> <san> [I|M|X] [opp|you] [e<eval>] [best:<move>(<eval>)] [sac:<move>(<eval>)] [o<played%>/<win%>]',
+    '  I = inaccuracy, M = mistake, X = blunder.',
+    '  e = Stockfish score AFTER that move, seen by the side that played it: e+ is good for them, e- is bad.',
+    '  best = Stockfish, the strongest engine, and what it wanted there.',
+    '  sac = the sacrifice engine: a weaker, Tal-style attacker that hunts material sacrifices. Its move is NOT the best move. Only call it out when its own e is -1.00 or better, and never call it Stockfish’s choice.',
+    '  o = opener: that move appeared in <played>% of games and won <win>% for the side that played it.',
+    'Everything in both sections is ground truth. Never invent a move, tag, eval, engine line or percentage that is not there.',
+    '',
+    'SAC HANDLING: if any sac line has e >= -1.00, name the single best sacrifice you missed in sentence 1 - the move and the one reason it works (king safety, no defenders, a piece that cannot come back). At most one sac mention per card. If every sac e is worse than -1.00, or no line has a sac, say nothing about sacrifices.',
+    '',
     'Write at most 3 short sentences. Never write a fourth. Plain English. No markdown headings or bullet lists.',
     'Sentence 1, say this first: the single biggest room for improvement, and the habit that builds it.',
     `Start sentence 1 with "As ${you}" so the color is never in doubt.`,
-    `Use the worst tagged mistake or blunder from a row marked YOU (${you}) after the opening. Never call an OPPONENT row your mistake, and never describe a ${you === 'White' ? 'Black' : 'White'} move as something you played.`,
+    `Use the worst X or M line marked you (you are ${you}) after the opening. Never call a line marked opp your mistake, and never describe a ${other} move as something you played.`,
     'Describe what went wrong and the safer habit (checks, captures, hanging pieces, king safety).',
     'Sentence 2: the first two moves only, using OPENING FACTS. Name the opening when one is given.',
     'State the win rate for their rating band. If the facts say you win more often even though Stockfish shows a disadvantage, say the opening is solid for their rating and still gives a practical edge.',
@@ -582,13 +599,13 @@ export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): st
       : `Outcome: ${you} ${body.outcome}.`,
     `You played ${you}. Plies: ${body.plies.length}.`,
     '',
-    '--- GAME PGN ---',
+    '--- GAME ---',
     pgn,
     '',
-    '--- KEY MOMENTS (move no, who, SAN, tag, eval, engine best, SAC, opener play/win rate, FEN before the move) ---',
+    '--- MOVES ---',
     ...(keyLines.length > 0
       ? keyLines
-      : ['No tagged moments: the game had no inaccuracy, mistake or blunder.']),
+      : ['none: no inaccuracy, mistake, blunder or sacrifice in this game.']),
   ].join('\n')
 }
 

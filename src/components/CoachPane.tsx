@@ -98,12 +98,30 @@ export const CoachPane: FC<Props> = ({
                 {explanation}
               </div>
             ) : (
-              <div
-                className="coach-chat-bubble is-assistant is-recap is-loading"
-                aria-busy="true"
+              <BorderBeam
+                className="coach-panel-beam"
+                size="pulse-inner"
+                colorVariant="ocean"
+                theme="dark"
+                duration={2.2}
+                borderRadius={12}
+                strength={0.95}
+                brightness={1.8}
+                active
               >
-                Writing recap…
-              </div>
+                <div
+                  className="coach-panel coach-panel-loading"
+                  aria-busy="true"
+                  aria-label="Writing recap"
+                >
+                  <p className="coach-loading-label">Writing recap</p>
+                  <div className="coach-skel-block">
+                    <div className="coach-skel-line w-92" />
+                    <div className="coach-skel-line w-78" />
+                    <div className="coach-skel-line w-64" />
+                  </div>
+                </div>
+              </BorderBeam>
             )}
           </div>
         ) : null}
@@ -191,12 +209,30 @@ export const CoachPane: FC<Props> = ({
             </div>
           ) : null}
           {reviewMode && askBusy && !explanation ? (
-            <div
-              className="coach-chat-bubble is-assistant is-recap is-loading"
-              aria-busy="true"
+            <BorderBeam
+              className="coach-panel-beam"
+              size="pulse-inner"
+              colorVariant="ocean"
+              theme="dark"
+              duration={2.2}
+              borderRadius={12}
+              strength={0.95}
+              brightness={1.8}
+              active
             >
-              Writing recap…
-            </div>
+              <div
+                className="coach-panel coach-panel-loading"
+                aria-busy="true"
+                aria-label="Writing recap"
+              >
+                <p className="coach-loading-label">Writing recap</p>
+                <div className="coach-skel-block">
+                  <div className="coach-skel-line w-92" />
+                  <div className="coach-skel-line w-78" />
+                  <div className="coach-skel-line w-64" />
+                </div>
+              </div>
+            </BorderBeam>
           ) : null}
           {chatMessages.length === 0 &&
             !(reviewMode && (explanation || askBusy)) &&
