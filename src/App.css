@@ -3859,6 +3859,27 @@ body.is-review-coach-resizing canvas {
   overscroll-behavior: contain;
 }
 
+/* Played move named in coach prose: click to scrub the board to that ply. */
+.coach-move-link {
+  appearance: none;
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--sw-teal);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.coach-move-link:hover,
+.coach-move-link:focus-visible {
+  color: color-mix(in srgb, var(--sw-teal) 70%, white);
+  text-decoration-style: solid;
+}
+
 .coach-chat-bubble.is-user {
   align-self: flex-end;
   background: rgba(45, 212, 191, 0.18);

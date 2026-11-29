@@ -216,14 +216,24 @@ export function isCallableSacrifice(aggro: AggroSuggestion): boolean {
   return aggro.cp != null && aggro.cp >= -100
 }
 
-/** Hover text for the AggroChess icon in the move list. */
-export function aggroTooltip(aggro: AggroSuggestion): string {
+/** Hover text for the AggroChess icon in the move list and the explorer row. */
+export function aggroTooltip(
+  aggro: AggroSuggestion,
+  bestSan?: string,
+  bestEval?: string,
+): string {
   const verdict = aggro.evalLabel ? `Stockfish ${aggro.evalLabel}` : 'not scored'
-  const given = aggro.materialLoss > 0
-    ? `, ${(aggro.materialLoss / 100).toFixed(1)} pawns given up`
-    : ''
+  const given =
+    aggro.materialLoss > 0
+      ? `, ${(aggro.materialLoss / 100).toFixed(1)} pawns given up`
+      : ''
+  const best =
+    bestSan && bestSan !== aggro.san
+      ? ` Stockfish's own pick was ${bestSan}${bestEval ? ` (${bestEval})` : ''}.`
+      : ''
+  const priced = `${verdict} at depth ${AGGRO_SETTINGS.depth}, searching the position after the move.${best}`
   if (aggro.played) {
-    return `AggroChess sacrifice, and you played it. ${verdict} at depth ${AGGRO_SETTINGS.depth}${given}.`
+    return `AggroChess sacrifice, and you played it${given}. ${priced}`
   }
-  return `AggroChess would have played ${aggro.san} here: a sacrifice${given}. ${verdict} at depth ${AGGRO_SETTINGS.depth}.`
+  return `AggroChess would have played ${aggro.san} here: a sacrifice${given}. ${priced}`
 }

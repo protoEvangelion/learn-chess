@@ -20,7 +20,8 @@ import {
   Swords,
 } from 'lucide-react'
 import { PanelResizeHandle } from '@/components/PanelResizeHandle'
-import { aggroTooltip } from '@/lib/aggroReview'
+import { AGGRO_SETTINGS, aggroTooltip } from '@/lib/aggroReview'
+import { coachTextParts } from '@/lib/coachMoveLinks'
 import { CoachResizeHandle } from '@/components/CoachResizeHandle'
 import { EditBoardDialog } from '@/components/EditBoardDialog'
 import {
@@ -506,13 +507,23 @@ function choiceRowsForPly(
 }
 
 /**
- * The aggressive engine's sacrifice as one extra explorer line, so it sits next
- * to the popular moves instead of replacing one of them.
+ * The aggressive engine's sacrifice as one extra explorer line, or its score
+ * pinned onto the row it shares with the explorer.
+ *
+ * The number is always suffixed with the depth it came from: it is a Stockfish
+ * search of the position after that move, at review depth, so it is not
+ * comparable with the explorer's saved scores next to it. Without the suffix a
+ * +2.73 at depth 12 sitting above a +2.24 saved score reads as "better than
+ * best", which is a comparison between two different searches.
  */
 function withAggroRow(rows: ChoiceRow[], ply: ReviewPly): ChoiceRow[] {
   const suggestion = ply.aggro
   if (!suggestion) return rows
   const key = sanKey(suggestion.san)
+  const tip = aggroTooltip(suggestion, ply.bestSan, ply.bestEval)
+  const label = suggestion.evalLabel
+    ? `${suggestion.evalLabel} d${AGGRO_SETTINGS.depth}`
+    : null
   const index = rows.findIndex((row) => sanKey(row.san) === key)
   // The same move is often already listed (and already has a Stockfish score),
   // so mark that row instead of printing the move twice.
@@ -521,7 +532,8 @@ function withAggroRow(rows: ChoiceRow[], ply: ReviewPly): ChoiceRow[] {
     next[index] = {
       ...next[index],
       aggro: true,
-      engineTip: aggroTooltip(suggestion),
+      engineLabel: label ?? next[index].engineLabel,
+      engineTip: tip,
     }
     return next
   }
@@ -532,8 +544,8 @@ function withAggroRow(rows: ChoiceRow[], ply: ReviewPly): ChoiceRow[] {
       pct: null,
       games: null,
       engine: false,
-      engineLabel: suggestion.evalLabel,
-      engineTip: aggroTooltip(suggestion),
+      engineLabel: label,
+      engineTip: tip,
       marks: [],
       aggro: true,
     },
@@ -564,13 +576,38 @@ function MoveChoices({
 
     // Sparse opener positions: fill the detail from Stockfish MultiPV.
     const fillFromEngine = async (base: ChoiceRow[]): Promise<ChoiceRow[]> => {
-      if (base.length >= 5) return base
+      const unscored = base.some((row) => !row.engineLabel)
+      if (base.length >= 5 && !unscored) return base
       try {
         const lines = await engineFillLines(ply.fen, controller.signal)
         const seen = new Set(base.map((row) => sanKey(row.san)))
+        const bySan = new Map<string, { label: string | null; depth: number }>()
+        for (const line of lines) {
+          const san = sanForUci(ply.fen, line.uci)
+          if (!san) continue
+          bySan.set(sanKey(san), {
+            label: sideEngineLabel(
+              { engineCp: line.whiteCp, engineMate: line.whiteMate },
+              side,
+            ),
+            depth: line.depth,
+          })
+        }
+        // An explorer row can come back with no saved score at all; give it the
+        // browser engine's number instead of leaving a blank Engine cell.
+        const filled = base.map((row) => {
+          if (row.engineLabel) return row
+          const hit = bySan.get(sanKey(row.san))
+          if (!hit?.label) return row
+          return {
+            ...row,
+            engineLabel: hit.label,
+            engineTip: hit.depth > 0 ? `Depth ${hit.depth}` : 'Engine score',
+          }
+        })
         const extra: ChoiceRow[] = []
         for (const line of lines) {
-          if (base.length + extra.length >= 5) break
+          if (filled.length + extra.length >= 5) break
           const san = sanForUci(ply.fen, line.uci)
           if (!san || seen.has(sanKey(san))) continue
           extra.push({
@@ -583,10 +620,27 @@ function MoveChoices({
               side,
             ),
             engineTip: line.depth > 0 ? `Depth ${line.depth}` : 'Engine score',
-            marks: extra.length === 0 ? ['best'] : [],
+            marks: [],
           })
         }
-        return [...base, ...extra]
+        // The star belongs to the engine's own first line, not to whichever
+        // extra survived the dedupe. Without this the badge could land on the
+        // aggressive engine's row and read as "this beats the best move".
+        const bestKey = lines[0]
+          ? sanKey(sanForUci(ply.fen, lines[0].uci) ?? '')
+          : ''
+        const merged = [...filled, ...extra]
+        if (!bestKey) return merged
+        const bestIndex = merged.findIndex((row) => sanKey(row.san) === bestKey)
+        if (bestIndex === -1 || merged[bestIndex].marks.includes('best')) {
+          return merged
+        }
+        const marked = merged.slice()
+        marked[bestIndex] = {
+          ...marked[bestIndex],
+          marks: ['best', ...marked[bestIndex].marks],
+        }
+        return marked
       } catch {
         return base
       }
@@ -877,6 +931,33 @@ export const AnalysisDialog: FC<Props> = ({
     () => coachChat.filter((message) => message.role === 'user').length,
     [coachChat],
   )
+
+  /** Coach prose with played moves clickable: clicking scrubs the board there. */
+  const renderCoachText = useMemo(() => {
+    if (!report) return undefined
+    return (text: string) => {
+      const parts = coachTextParts(text, report.plies)
+      if (!parts.some((part) => part.kind === 'move')) return text
+      return parts.map((part, index) =>
+        part.kind === 'move' ? (
+          <button
+            key={index}
+            type="button"
+            className="coach-move-link"
+            title={`Jump to ${part.label}`}
+            onClick={() => {
+              setPlaying(false)
+              onScrubTo(part.ply)
+            }}
+          >
+            {part.text}
+          </button>
+        ) : (
+          <span key={index}>{part.text}</span>
+        ),
+      )
+    }
+  }, [report, onScrubTo])
 
   // A fresh review starts from the saved coach height. Dragging the handle
   // updates the live fraction without this effect fighting it.
@@ -1297,6 +1378,7 @@ export const AnalysisDialog: FC<Props> = ({
                       emptyHint=""
                       draft={coachDraft}
                       onDraftChange={onCoachDraftChange}
+                      renderText={renderCoachText}
                     />
                   </div>
                 </>

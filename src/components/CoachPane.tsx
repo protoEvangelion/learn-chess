@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type FC, type FormEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FC,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { BorderBeam } from 'border-beam'
 import { PixelButton } from '@/components/ui/PixelButton'
 
@@ -27,6 +34,11 @@ type Props = {
   /** Shared with the other panel so an unsent question survives the switch. */
   draft?: string
   onDraftChange?: (value: string) => void
+  /**
+   * Optional rich-text renderer, used by the review to make played moves in the
+   * prose clickable. Defaults to plain text so other surfaces are unchanged.
+   */
+  renderText?: (text: string) => ReactNode
 }
 
 /** Chat-first coach UI — optional explain card + thread. */
@@ -45,6 +57,7 @@ export const CoachPane: FC<Props> = ({
   compact = false,
   draft: draftProp,
   onDraftChange,
+  renderText,
 }) => {
   const [localDraft, setLocalDraft] = useState('')
   const draft = onDraftChange ? (draftProp ?? '') : localDraft
@@ -164,7 +177,9 @@ export const CoachPane: FC<Props> = ({
       {explanation && !reviewMode && (
         <div className="coach-panel coach-explain-card">
           <p className="coach-loading-label">Coach</p>
-          <p className="coach-explain-body">{explanation}</p>
+          <p className="coach-explain-body">
+            {renderText ? renderText(explanation) : explanation}
+          </p>
         </div>
       )}
 
@@ -172,7 +187,7 @@ export const CoachPane: FC<Props> = ({
         <div className="coach-chat-thread" ref={threadRef}>
           {reviewMode && explanation ? (
             <div className="coach-chat-bubble is-assistant is-recap">
-              {explanation}
+              {renderText ? renderText(explanation) : explanation}
             </div>
           ) : null}
           {reviewMode && askBusy && !explanation ? (
@@ -201,7 +216,13 @@ export const CoachPane: FC<Props> = ({
                 m.role === 'user' ? 'is-user' : 'is-assistant',
               ].join(' ')}
             >
-              {m.text || (chatBusy ? '…' : '')}
+              {m.text
+                ? renderText
+                  ? renderText(m.text)
+                  : m.text
+                : chatBusy
+                  ? '…'
+                  : ''}
             </div>
           ))}
         </div>

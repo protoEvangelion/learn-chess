@@ -2010,27 +2010,50 @@ export default function App() {
         const plies = buildPlyTimeline(hist, color)
         setReviewProgress(`Analyzing moves 0/${plies.length}…`)
 
-        const tagged = await analyzeGamePlies(
+        // The sacrifice pass runs at the same time as the rating pass: two
+        // separate WASM workers, so the aggro searches overlap with Stockfish
+        // instead of doubling the wait. Its Stockfish pricing calls queue
+        // behind the rating calls on the shared engine, which is fine - there
+        // are only a handful of them.
+        let aggroDone = 0
+        let aggroTotal = 0
+        const aggroPromise = attachAggroMoves(
           plies,
-          hist,
-          reviewFen,
-          (done, total) => {
-            setReviewProgress(`Analyzing moves ${done}/${total}…`)
-          },
           controller.signal,
+          (done, total) => {
+            aggroDone = done
+            aggroTotal = total
+          },
         )
 
-        setReviewProgress('Looking for sacrifices…')
-        const withAggro = await attachAggroMoves(
-          tagged,
-          controller.signal,
-          (done, total) => {
-            setReviewProgress(`Looking for sacrifices ${done}/${total}…`)
-          },
-        )
+        const ratingProgress = (done: number, total: number) => {
+          setReviewProgress(
+            aggroTotal > 0 && done < total
+              ? `Analyzing moves ${done}/${total} - sacrifices ${aggroDone}/${aggroTotal}`
+              : `Analyzing moves ${done}/${total}`,
+          )
+        }
+
+        const [tagged, withAggro] = await Promise.all([
+          analyzeGamePlies(
+            plies,
+            hist,
+            reviewFen,
+            ratingProgress,
+            controller.signal,
+          ),
+          aggroPromise,
+        ])
+
+        // Both passes return one entry per ply in the same order, so the aggro
+        // flags can be merged by index onto the tagged plies.
+        const merged = tagged.map((ply, index) => {
+          const aggro = withAggro[index]?.aggro
+          return aggro ? { ...ply, aggro } : ply
+        })
 
         setReviewProgress('Reading opener stats…')
-        const withStats = await attachExplorerStats(withAggro, controller.signal)
+        const withStats = await attachExplorerStats(merged, controller.signal)
 
         const summary = buildReportSummary(withStats)
         const report: AnalysisReport = {
