@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  HelpCircle,
   Pause,
   Pencil,
   Play,
@@ -552,12 +553,34 @@ function withAggroRow(rows: ChoiceRow[], ply: ReviewPly): ChoiceRow[] {
   ]
 }
 
+/** The played move, kept on the list even when the engine's top five is elsewhere. */
+function withPlayedRow(rows: ChoiceRow[], ply: ReviewPly): ChoiceRow[] {
+  const key = sanKey(ply.san)
+  if (rows.some((row) => sanKey(row.san) === key)) return rows
+  const label = playedRowEngineLabel(ply)
+  return [
+    ...rows,
+    {
+      san: ply.san,
+      pct: null,
+      games: null,
+      engine: false,
+      engineLabel: label,
+      engineTip: label ? 'Stockfish score after the move you played' : null,
+      marks: [],
+    },
+  ]
+}
+
 function MoveChoices({
   ply,
   onPreviewMove,
+  onAskWhy,
 }: {
   ply: ReviewPly
   onPreviewMove?: (move: { fen: string; san: string } | null) => void
+  /** Hover button on each row: ask the coach why this move works. */
+  onAskWhy?: (san: string) => void
 }) {
   const [rows, setRows] = useState<ChoiceRow[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -670,6 +693,10 @@ function MoveChoices({
       .catch(async (err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return
         setStatus('error')
+        // No opener data: let the browser engine define the whole list, so the
+        // top row and the starred row always come from the same search. Pinning
+        // the review's best move here instead put a shallower score above the
+        // deeper search's pick and read as "f4 beats Bxe5".
         const advised = advisedEngineMove(null, ply.bestSan)
         const base: ChoiceRow[] = advised
           ? [
@@ -685,8 +712,9 @@ function MoveChoices({
             ]
           : []
         setRows(withPlayedRowEval(base, ply))
-        const filled = await fillFromEngine(base)
-        if (!controller.signal.aborted) setRows(withPlayedRowEval(filled, ply))
+        const filled = await fillFromEngine([])
+        if (controller.signal.aborted) return
+        setRows(withPlayedRow(withPlayedRowEval(filled, ply), ply))
       })
     return () => controller.abort()
   }, [ply.bestSan, ply.color, ply.fen, ply.san])
@@ -764,6 +792,20 @@ function MoveChoices({
                     ) : null}
                     {played ? (
                       <span className="analysis-move-table-tag is-played">played</span>
+                    ) : null}
+                    {onAskWhy ? (
+                      <button
+                        type="button"
+                        className="analysis-move-ask"
+                        title={`Ask the coach why ${row.san} works here`}
+                        aria-label={`Ask the coach why ${row.san} works here`}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onAskWhy(row.san)
+                        }}
+                      >
+                        <HelpCircle size={11} aria-hidden />
+                      </button>
                     ) : null}
                   </span>
                 </td>
@@ -1285,11 +1327,6 @@ export const AnalysisDialog: FC<Props> = ({
                             <span className="analysis-move-aggro-san">
                               {ply.aggro.san}
                             </span>
-                            {ply.aggro.evalLabel ? (
-                              <span className="analysis-move-aggro-eval">
-                                {ply.aggro.evalLabel}
-                              </span>
-                            ) : null}
                           </span>
                         ) : null}
                       </button>
@@ -1308,7 +1345,15 @@ export const AnalysisDialog: FC<Props> = ({
                           <span className="analysis-move-san is-empty" />
                         )}
                         {openPly ? (
-                          <MoveChoices ply={openPly} onPreviewMove={onPreviewMove} />
+                          <MoveChoices
+                            ply={openPly}
+                            onPreviewMove={onPreviewMove}
+                            onAskWhy={
+                              onSendCoachChat
+                                ? (san) => onSendCoachChat(`Why ${san} here?`)
+                                : undefined
+                            }
+                          />
                         ) : null}
                       </li>
                     )

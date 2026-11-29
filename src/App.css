@@ -2648,9 +2648,30 @@ body.is-review-coach-resizing canvas {
   font-weight: 600;
 }
 
-.analysis-move-aggro-eval {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.8;
+/* Row-level "why this move?": faint until the row is hovered or focused. */
+.analysis-move-ask {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  margin-left: 0.3rem;
+  padding: 0;
+  border: 1px solid var(--sw-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sw-muted);
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.analysis-move-table tbody tr:hover .analysis-move-ask,
+.analysis-move-ask:focus-visible {
+  opacity: 1;
+  color: var(--sw-teal);
+  border-color: color-mix(in srgb, var(--sw-teal) 55%, transparent);
 }
 
 .analysis-move-table-tag {

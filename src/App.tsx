@@ -72,6 +72,7 @@ import {
 import { uciToSquares } from '@/lib/uci'
 import { useExplorerEngineMove } from '@/lib/useExplorerEngineMove'
 import { attachAggroMoves } from '@/lib/aggroReview'
+import { normalizeMoveNotation } from '@/lib/coachQuestion'
 import { EndGameOverlay, outcomeFromResult } from '@/EndGameOverlay'
 import { parseCoachExplain } from '@/lib/coachTips'
 import {
@@ -486,6 +487,9 @@ export default function App() {
   )
   const [coachError, setCoachError] = useState<string | null>(null)
   const [coachChat, setCoachChat] = useState<CoachChatMessage[]>([])
+  // Read inside callbacks that must not re-create on every message.
+  const coachChatRef = useRef(coachChat)
+  coachChatRef.current = coachChat
   const [gameCoachFraction, setGameCoachFraction] = useState(
     loadReviewCoachFraction,
   )
@@ -1757,7 +1761,13 @@ export default function App() {
 
   const sendCoachChat = useCallback(
     async (question: string) => {
-      const q = question.trim()
+      // Sloppy notation ("bxe5" for a bishop capture) is read as a pawn move and
+      // gets lectured about instead of answered, so fix any token that matches a
+      // legal move before it reaches the model.
+      const q = normalizeMoveNotation(
+        question.trim(),
+        analysisReport ? [fen, ...analysisReport.plies.map((ply) => ply.fen)] : fen,
+      )
       if (!q || coachChatStatus === 'loading') return
       const analysisCoach = analysisOpen && !!analysisReport
       const exploreStudy = panel === 'explore' || panel === 'analysis'
@@ -1775,6 +1785,12 @@ export default function App() {
       coachChatAbortRef.current?.abort()
       const controller = new AbortController()
       coachChatAbortRef.current = controller
+
+      // A double-fired send (a row button plus a form submit) used to leave an
+      // empty bubble in the thread. Ignore a repeat of the last question while
+      // it is still being answered.
+      const prior = coachChatRef.current[coachChatRef.current.length - 1]
+      if (prior?.role === 'user' && prior.text === q) return
 
       const userId = `u-${Date.now()}`
       const assistantId = `a-${Date.now()}`

@@ -623,7 +623,9 @@ export function formatReviewBriefForCoach(report: AnalysisReport): string {
     .slice(0, 20)
     .map(moveLine)
 
-  const moveOrder = report.plies.map(moveLine)
+  // A 120-ply move order plus per-row detail is a large prompt for one answer.
+  // The coach only reasons about the tail and the tagged moments anyway.
+  const moveOrder = report.plies.slice(-40).map(moveLine)
 
   return [
     `You played as ${you}.`,
@@ -633,7 +635,7 @@ export function formatReviewBriefForCoach(report: AnalysisReport): string {
       ? `Notable player moves:\n${notable.join('\n')}`
       : 'No tagged player moves to highlight.',
     moveOrder.length
-      ? `Full move order (move, who, SAN, tag, engine best, opener play/win rate):\n${moveOrder.join('\n')}`
+      ? `Move order${report.plies.length > moveOrder.length ? ` (last ${moveOrder.length} of ${report.plies.length} plies)` : ''} (move, who, SAN, tag, engine best, opener play/win rate):\n${moveOrder.join('\n')}`
       : '',
   ]
     .filter(Boolean)

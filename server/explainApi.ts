@@ -150,6 +150,9 @@ const COACH_RULES = [
   'UCI moves are long algebraic coordinates only: <from><to>[promotion] (examples: e2e4, e1g1 = castle, e7e8q = promote).',
   'UCI never names the piece; the mover is whatever occupies <from> in the FEN.',
   'If an engine option is not in LEGAL MOVES, ignore it.',
+  'Players type moves loosely: "bxe5" for a bishop capture, "nf3", "0-0", "castle short", "knight takes f7".',
+  'Read the piece letter case-insensitively and prefer the reading that is legal here: Bxe5, not the b-pawn capture. If both are legal, cover both in one short clause. Never lecture about notation.',
+  'If he names an earlier move (“at move 5”, “25.Qd5”), judge it in THAT position, not the one on the board. Say which position you mean in a few words.',,
   'If earlier tips in this chat pointed at a move that is not in LEGAL MOVES, course-correct toward these engine options.',
   '',
   'Reply with ONLY a single JSON object (no markdown fences, no other text):',
@@ -170,6 +173,9 @@ const COACH_CHAT_RULES = [
   'If he asks about a move that is not legal SAN, such as “nx2”, answer in words and name the real square (such as f2). Keep his word in the reply.',
   'You may describe the other side’s plan in plain words (pieces, files, threats) even when it is not their turn.',
   'When he asks what to play on this move, prefer the ENGINE BEST MOVE if that move is in LEGAL MOVES.',
+  'Players type moves loosely: "bxe5" for a bishop capture, "nf3", "0-0", "castle short", "knight takes f7".',
+  'Read the piece letter case-insensitively and prefer the reading that is legal here: Bxe5, not the b-pawn capture. If both are legal, cover both in one short clause. Never lecture about notation.',
+  'If he names an earlier move (“at move 5”, “25.Qd5”), judge it in THAT position, not the one on the board. Say which position you mean in a few words.',
   'Plain English, 2–5 short sentences. No JSON, no markdown fences, no bullet lists unless the player asks for a list.',
   'Do not greet or restate the full tips unless asked.',
   'Do not think out loud. Never write “we need”, “let’s check”, “actually”, “wait”, or a question to yourself.',
@@ -485,7 +491,14 @@ function pct(value: number | undefined): string | null {
 
 export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): string {
   const you = body.playerColor === 'white' ? 'White' : 'Black'
-  const plyLines = body.plies.map((p) => {
+  // Long games: a 120-ply row list with a FEN each is a huge prompt and the
+  // gateway needs longer than the function lives to answer it. The coach only
+  // talks about the tagged moments, so the early rows lose their FEN and a very
+  // long game is trimmed to the tail.
+  const TRIM_AT = 100
+  const trimmed = body.plies.length > TRIM_AT
+  const rows = trimmed ? body.plies.slice(-TRIM_AT) : body.plies
+  const plyLines = rows.map((p, index) => {
     const who = p.by === 'player' ? `YOU (${you})` : 'OPPONENT'
     const moveNo = p.moveNo ?? Math.ceil(p.ply / 2)
     const tag = p.tag ? ` [${p.tag}]` : ''
@@ -510,7 +523,9 @@ export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): st
       p.aggroSac && p.aggroSan
         ? ` SAC ${p.aggroSan}${p.aggroEval ? ` (${p.aggroEval})` : ''}${p.aggroMissed ? ' not played' : ' played'}`
         : ''
-    return `${moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${evals}${best}${sac}${stats} | ${p.fen}`
+    const keepFen =
+      index >= rows.length - 30 || p.tag === 'mistake' || p.tag === 'blunder'
+    return `${moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${evals}${best}${sac}${stats}${keepFen ? ` | ${p.fen}` : ''}`
   })
 
   return [
@@ -545,7 +560,7 @@ export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): st
       ? 'Outcome: not recorded.'
       : `Outcome: ${you} ${body.outcome}.`,
     `You played ${you}.`,
-    `Plies: ${body.plies.length}`,
+    `Plies: ${body.plies.length}${trimmed ? ` (only the last ${TRIM_AT} rows are listed)` : ''}`,
     '',
     '--- Game (move no, who, SAN, quality tag, eval, engine best, opener play/win rate, FEN before the move) ---',
     ...plyLines,

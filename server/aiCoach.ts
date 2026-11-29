@@ -196,6 +196,10 @@ async function readCoachAnswer(
       abortSignal: attempt.signal,
       maxOutputTokens: 8_000,
       reasoning: COACH_REASONING,
+      // A gateway that never starts answering used to sit on the whole budget
+      // and then get killed by maxDuration, which the browser sees as a dropped
+      // connection. Fail fast instead, so the caller can retry inside budget.
+      timeout: { firstChunkMs: 18_000 },
     })
 
     const filter = createAnswerFilter(onDelta)
@@ -242,28 +246,47 @@ export function streamCoachAsk(
   const done = (async () => {
     const started = Date.now()
     const left = () => COACH_BUDGET_MS - (Date.now() - started)
+    let streamed = false
+    const emit = (text: string) => {
+      streamed = true
+      onDelta(text)
+    }
+    const ask = (promptText: string) =>
+      readCoachAnswer(promptText, controller.signal, emit, left())
     try {
-      let text = await readCoachAnswer(
-        prompt,
-        controller.signal,
-        onDelta,
-        left(),
-      )
+      let text = await ask(prompt)
       // Low thinking can still come back as reasoning with an empty answer.
       // One more try, still at low — never drop back to reasoning: 'none'.
       // Only when there is budget left: a retry that overruns the platform cap
       // is what turns a slow answer into a dead connection.
       if (!text && !controller.signal.aborted && left() > COACH_RETRY_MIN_MS) {
-        text = await readCoachAnswer(
+        text = await ask(
           `${prompt}\n\nThe last reply had no answer text. Reply again with the answer in the normal message.`,
-          controller.signal,
-          onDelta,
-          left(),
         )
       }
       if (!text) throw new Error('AI Gateway returned no text')
+      console.warn(`[coach] ok in ${Date.now() - started}ms`)
       onDone(text)
     } catch (error) {
+      // A stall or a dropped upstream stream before any text is worth one retry,
+      // as long as the platform cap still has room.
+      if (
+        !streamed &&
+        !controller.signal.aborted &&
+        left() > COACH_RETRY_MIN_MS
+      ) {
+        try {
+          const retried = await ask(prompt)
+          if (retried) {
+            console.warn(`[coach] ok after retry in ${Date.now() - started}ms`)
+            onDone(retried)
+            return
+          }
+        } catch {
+          // fall through to the original error
+        }
+      }
+      console.warn(`[coach] failed after ${Date.now() - started}ms:`, String(error))
       if (controller.signal.aborted) return
       onError(coachError(error))
     }
