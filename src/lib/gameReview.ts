@@ -623,20 +623,28 @@ export function formatReviewBriefForCoach(report: AnalysisReport): string {
     .slice(0, 20)
     .map(moveLine)
 
-  // A 120-ply move order plus per-row detail is a large prompt for one answer.
-  // The coach only reasons about the tail and the tagged moments anyway.
-  const moveOrder = report.plies.slice(-40).map(moveLine)
+  // The whole game as one PGN line, plus the tagged rows in detail. Sending a
+  // row per ply (with FEN) made a long game a big prompt for one short answer.
+  const pgn = report.plies
+    .map((p, index) => {
+      const head =
+        index === 0
+          ? `${p.moveNo}${p.color === 'black' ? '...' : '.'}`
+          : p.color === 'black'
+            ? ''
+            : `${p.moveNo}.`
+      return head ? `${head} ${p.san}` : p.san
+    })
+    .join(' ')
 
   return [
     `You played as ${you}.`,
     `Players: ${report.whiteName ?? 'White'} vs ${report.blackName ?? 'Black'}.`,
     `Accuracy — White ${wAcc}, Black ${bAcc}.`,
+    `Full game (PGN): ${pgn}`,
     notable.length
-      ? `Notable player moves:\n${notable.join('\n')}`
+      ? `Tagged moves (move, who, SAN, tag, engine best, SAC, opener play/win rate):\n${notable.join('\n')}`
       : 'No tagged player moves to highlight.',
-    moveOrder.length
-      ? `Move order${report.plies.length > moveOrder.length ? ` (last ${moveOrder.length} of ${report.plies.length} plies)` : ''} (move, who, SAN, tag, engine best, opener play/win rate):\n${moveOrder.join('\n')}`
-      : '',
   ]
     .filter(Boolean)
     .join('\n')

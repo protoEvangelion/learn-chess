@@ -489,16 +489,39 @@ function pct(value: number | undefined): string | null {
   return `${(value * 100).toFixed(1)}%`
 }
 
+/** SAN move order, numbered like a PGN. The compact ground truth for the game. */
+function pgnFromPlies(plies: ReviewPlyPayload[]): string {
+  const out: string[] = []
+  plies.forEach((p, index) => {
+    const moveNo = p.moveNo ?? Math.ceil(p.ply / 2)
+    if (index === 0) {
+      out.push(p.color === 'black' ? `${moveNo}...` : `${moveNo}.`)
+    } else if (p.color !== 'black') {
+      out.push(`${moveNo}.`)
+    }
+    out.push(p.san)
+  })
+  return out.join(' ')
+}
+
+const KEY_TAGS = new Set(['inaccuracy', 'mistake', 'blunder'])
+const MAX_KEY_ROWS = 20
+
 export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): string {
   const you = body.playerColor === 'white' ? 'White' : 'Black'
-  // Long games: a 120-ply row list with a FEN each is a huge prompt and the
-  // gateway needs longer than the function lives to answer it. The coach only
-  // talks about the tagged moments, so the early rows lose their FEN and a very
-  // long game is trimmed to the tail.
-  const TRIM_AT = 100
-  const trimmed = body.plies.length > TRIM_AT
-  const rows = trimmed ? body.plies.slice(-TRIM_AT) : body.plies
-  const plyLines = rows.map((p, index) => {
+  // Pass the game as a PGN move order and only expand the rows that carry a
+  // judgement. A row per ply with a FEN each made a 120-ply game a huge prompt;
+  // the model still needs the exact facts (tag, eval, engine best, opener stats)
+  // for the moments it is allowed to talk about, and nothing else.
+  const pgn = pgnFromPlies(body.plies)
+  const keyRows = body.plies
+    .filter(
+      (p) =>
+        (p.tag && KEY_TAGS.has(p.tag)) || (p.aggroSac && p.aggroSan),
+    )
+    .slice(0, MAX_KEY_ROWS)
+
+  const keyLines = keyRows.map((p) => {
     const who = p.by === 'player' ? `YOU (${you})` : 'OPPONENT'
     const moveNo = p.moveNo ?? Math.ceil(p.ply / 2)
     const tag = p.tag ? ` [${p.tag}]` : ''
@@ -523,22 +546,20 @@ export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): st
       p.aggroSac && p.aggroSan
         ? ` SAC ${p.aggroSan}${p.aggroEval ? ` (${p.aggroEval})` : ''}${p.aggroMissed ? ' not played' : ' played'}`
         : ''
-    const keepFen =
-      index >= rows.length - 30 || p.tag === 'mistake' || p.tag === 'blunder'
-    return `${moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${evals}${best}${sac}${stats}${keepFen ? ` | ${p.fen}` : ''}`
+    return `${moveNo}${p.color === 'black' ? '...' : '.'} ${who} ${p.san}${tag}${evals}${best}${sac}${stats} | ${p.fen}`
   })
 
   return [
     'You are a friendly chess coach helping a beginner–club player review a finished game.',
     reviewCoachVoice(body.playerColor),
     `You are coaching ${you} (the human). “You” means ${you} for this whole review. Describe the opponent as “they”. Do not refuse to say what they did.`,
-    'The move list, tags, engine moves, opener win rates, and FENs below are ground truth — do not invent what happened.',
-    'Each row is one played move: move number, who, SAN, quality tag, eval, engine best, opener stats, and SAC when present.',
+    'GAME PGN is the full move order. KEY MOMENTS expands only the plies that carry a judgement (inaccuracy/mistake/blunder) or a sacrifice.',
+    'Both sections are ground truth - do not invent what happened.',
     'SAC <move> (<eval>) is a sacrifice an aggressive engine chose in that position, already priced by Stockfish from your side. Do not treat it as the best move.',
     'If any SAC eval is -1.00 or better, name the single best sacrifice you missed in sentence 1: the move and the one reason it works (king safety, no defenders, a piece that cannot come back). At most one SAC mention in the whole card.',
-    'If every SAC eval is worse than -1.00, or there is no SAC row, say nothing about sacrifices. Never invent one.',
-    'You may cite a move number and SAN from that list (for example “7.Qe1” or “the knight on g6”).',
-    'Never invent a move, a tag, or a win rate that is not in the list. If a row has no opener stats, do not quote a percentage for it.',
+    'If every SAC eval is worse than -1.00, or there is no SAC, say nothing about sacrifices. Never invent one.',
+    'You may cite a move number and SAN from the PGN (for example “7.Qe1” or “the knight on g6”).',
+    'Never invent a move, a tag or a win rate. Only quote an opener percentage that appears in a KEY MOMENTS row.',
     'Talk in ideas a beginner can picture on the board too:',
     'pieces, files, king safety, pawn weaknesses, development, checks, captures, hanging pieces.',
     'Write at most 3 short sentences. Never write a fourth. Plain English. No markdown headings or bullet lists.',
@@ -559,11 +580,15 @@ export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): st
     body.outcome === 'unknown'
       ? 'Outcome: not recorded.'
       : `Outcome: ${you} ${body.outcome}.`,
-    `You played ${you}.`,
-    `Plies: ${body.plies.length}${trimmed ? ` (only the last ${TRIM_AT} rows are listed)` : ''}`,
+    `You played ${you}. Plies: ${body.plies.length}.`,
     '',
-    '--- Game (move no, who, SAN, quality tag, eval, engine best, opener play/win rate, FEN before the move) ---',
-    ...plyLines,
+    '--- GAME PGN ---',
+    pgn,
+    '',
+    '--- KEY MOMENTS (move no, who, SAN, tag, eval, engine best, SAC, opener play/win rate, FEN before the move) ---',
+    ...(keyLines.length > 0
+      ? keyLines
+      : ['No tagged moments: the game had no inaccuracy, mistake or blunder.']),
   ].join('\n')
 }
 
