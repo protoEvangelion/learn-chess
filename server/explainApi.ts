@@ -150,6 +150,9 @@ const COACH_RULES = [
   'UCI moves are long algebraic coordinates only: <from><to>[promotion] (examples: e2e4, e1g1 = castle, e7e8q = promote).',
   'UCI never names the piece; the mover is whatever occupies <from> in the FEN.',
   'If an engine option is not in LEGAL MOVES, ignore it.',
+  'If a move is in LEGAL MOVES it is legal in this position: never tell him it is illegal, blocked, impossible or that a piece cannot reach it. Only call a move illegal when it is missing from LEGAL MOVES.',
+  'When a move he named is marked LEGAL, answer WHY it may still be a poor choice or what it costs; never answer that it is not possible.',
+  'Take every piece square from the FEN, not from a line description. A drill card or plan can talk about a square the piece has not reached yet.',
   'Players type moves loosely: "bxe5" for a bishop capture, "nf3", "0-0", "castle short", "knight takes f7".',
   'Read the piece letter case-insensitively and prefer the reading that is legal here: Bxe5, not the b-pawn capture. If both are legal, cover both in one short clause. Never lecture about notation.',
   'If he names an earlier move (“at move 5”, “25.Qd5”), judge it in THAT position, not the one on the board. Say which position you mean in a few words.',,
@@ -637,6 +640,48 @@ function legalEngineLine(
   }
 }
 
+/**
+ * Which moves named in the player's question are actually legal here.
+ *
+ * The model is happy to answer "you cannot take there" about a move that is
+ * plainly in its own LEGAL MOVES list - cheap models at low effort do this, and
+ * a drill card that talks about a different square makes it worse. Checking the
+ * question's moves ourselves and stating the verdict removes the guesswork.
+ */
+function questionMoveFacts(fen: string, question: string): string | null {
+  let chess: Chess
+  try {
+    chess = new Chess(fen)
+  } catch {
+    return null
+  }
+  const legal = chess.moves()
+  if (legal.length === 0) return null
+  const key = (value: string) => value.toLowerCase().replace(/0/g, 'o')
+  const byKey = new Map<string, string>()
+  for (const san of legal) byKey.set(key(san), san)
+  const MOVE_LIKE =
+    /(?<![\w.])(0-0-0|0-0|o-o-o|o-o|[kqrbn]?[a-h]?[1-8]?x?[a-h][1-8](?:=[kqrbn])?)[+#!?]?/gi
+  const legalHits: string[] = []
+  const illegalHits: string[] = []
+  for (const match of question.matchAll(MOVE_LIKE)) {
+    const token = match[0].replace(/[+#!?]+$/, '')
+    const hit = byKey.get(key(token))
+    if (hit) {
+      if (!legalHits.includes(hit)) legalHits.push(hit)
+    } else if (/[a-h][1-8]/.test(token) && !illegalHits.includes(token)) {
+      illegalHits.push(token)
+    }
+  }
+  if (legalHits.length === 0 && illegalHits.length === 0) return null
+  const parts: string[] = []
+  if (legalHits.length > 0) parts.push(`${legalHits.join(', ')} = LEGAL here`)
+  if (illegalHits.length > 0) {
+    parts.push(`${illegalHits.join(', ')} = not a legal move here`)
+  }
+  return `MOVES NAMED IN HIS QUESTION, checked against LEGAL MOVES: ${parts.join('; ')}.`
+}
+
 export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): string {
   const engineRows = (body.engineLines ?? [])
     .map((line) => legalEngineLine(body.fen, line))
@@ -707,7 +752,7 @@ export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): 
     '',
     openingBrief
       ? [
-          '--- Opening practice context (use lightly) ---',
+          '--- Opening practice context: the LINE this drill teaches (moves before AND after the current position; not a picture of the board) ---',
           openingBrief,
           '',
         ].join('\n')
@@ -718,6 +763,7 @@ export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): 
     '--- Current position (authoritative) ---',
     `FEN: ${body.fen}`,
     positionFacts(body.fen),
+    questionMoveFacts(body.fen, body.question),
     body.bestMove
       ? `ENGINE BEST MOVE (selected/option 1 focus): ${body.bestMove}. Prefer it only when that move is in LEGAL MOVES.`
       : null,
@@ -729,7 +775,7 @@ export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): 
     engineBlock,
     body.explanation
       ? [
-          '--- Coach card already shown to the player ---',
+          '--- Coach card already shown to the player (it describes the drill line, so it may be ahead of or behind the board) ---',
           body.explanation,
         ].join('\n')
       : null,
