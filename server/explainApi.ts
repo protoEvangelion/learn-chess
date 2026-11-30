@@ -58,6 +58,10 @@ export type ExplainRequest = {
    * line plan (which includes future moves) apart from the current position.
    */
   linePly?: number
+  /** Moves of the drill line actually on the board, as PGN. */
+  linePgn?: string
+  /** The line's next move, which has NOT been played yet. */
+  lineNext?: string
 }
 
 export type OpeningCatalogEntry = {
@@ -91,6 +95,10 @@ export type CoachChatRequest = {
    * line plan (which includes future moves) apart from the current position.
    */
   linePly?: number
+  /** Moves of the drill line actually on the board, as PGN. */
+  linePgn?: string
+  /** The line's next move, which has NOT been played yet. */
+  lineNext?: string
   /**
    * Compact catalog of practiced opening drills (e.g. Italian pack).
    * Lets post-game chat answer “could I have used my lines better?”.
@@ -713,8 +721,8 @@ function captureFacts(fen: string): string | null {
   ) => (piece ? `${piece.type.toUpperCase()}${square}` : square)
 
   const lines: string[] = []
-  /** Captures by the side to move that simply win material. */
-  const freeCaptures: string[] = []
+  /** Captures that simply win material, with the colour that owns them. */
+  const freeCaptures: { san: string; color: 'w' | 'b' }[] = []
   const describe = (forColor: 'w' | 'b') => {
     for (const row of chess.board()) {
       for (const cell of row) {
@@ -736,13 +744,23 @@ function captureFacts(fen: string): string | null {
 
         // Play the capture and see what can recapture. This is the fact the
         // model invents: "he takes, you take back" when nothing defends at all.
+        // Run it for both colours: the question is often about the side that is
+        // NOT to move ("why did white not take my knight"), and playing that
+        // capture needs a probe whose side to move is the attacker.
         let followUp = ''
-        if (forColor !== us) {
+        {
           const from = attackers[0]
+          const attackerColor = forColor === us ? them : us
           try {
-            const probe = new Chess(fen)
+            const probeFen = (() => {
+              const parts = fen.trim().split(/\s+/)
+              parts[1] = attackerColor
+              parts[3] = '-'
+              return parts.join(' ')
+            })()
+            const probe = new Chess(probeFen)
             probe.move({ from, to: cell.square, promotion: 'q' })
-            const recapture = probe.attackers(cell.square, them)
+            const recapture = probe.attackers(cell.square, cell.color)
             followUp =
               recapture.length > 0
                 ? `; after ${name(chess.get(from), from)}x${cell.square} the recapture is ${recapture
@@ -751,8 +769,8 @@ function captureFacts(fen: string): string | null {
                     .join(', ')}`
                 : `; after ${name(chess.get(from), from)}x${cell.square} there is no recapture`
             if (recapture.length === 0) {
-              const san = sanForUciFen(fen, from, cell.square)
-              if (san) freeCaptures.push(san)
+              const san = sanForUciFen(probeFen, from, cell.square)
+              if (san) freeCaptures.push({ san, color: attackerColor })
             }
           } catch {
             followUp = ''
@@ -767,9 +785,16 @@ function captureFacts(fen: string): string | null {
   describe(them)
   describe(us)
   if (lines.length === 0) return null
+  const freeText = freeCaptures
+    .map((c) => `${c.color === 'w' ? 'White' : 'Black'} ${c.san}`)
+    .join(', ')
   const mandatory =
     freeCaptures.length > 0
-      ? `MANDATORY: if he asks why the side on the board did not take one of these pieces, start your answer with the exact clause "${freeCaptures[0]} is legal and nothing recaptures it." Then explain what the drill line prefers and why. Never claim a recapture or a defender for it.`
+      ? [
+          `FREE CAPTURES on the board: ${freeText}.`,
+          'If he asks why either side did not take there (including "why did my opponent not take my piece"), start your answer with: "<move> was legal and nothing recaptures it", naming the side that owns the capture - even when that side is not the one to move.',
+          'Then say why the line prefers something else. Never invent a recapture, a defender, or a follow-up check for it.',
+        ].join(' ')
       : null
   return [
     '--- Attacked pieces, computed from the FEN ---',
@@ -888,6 +913,17 @@ export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): 
     voice,
     conversation,
     cardBlock,
+    body.linePgn || body.lineNext
+      ? [
+          '--- Drill line history (exact) ---',
+          body.linePgn ? `Played so far (PGN): ${body.linePgn}` : null,
+          body.lineNext
+            ? `The line teaches ${body.lineNext} next, and that move has NOT been played.`
+            : null,
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : null,
     '--- Current position (authoritative) ---',
     `FEN: ${body.fen}`,
     positionFacts(body.fen),

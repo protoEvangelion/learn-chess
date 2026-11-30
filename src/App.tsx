@@ -1856,6 +1856,15 @@ export default function App() {
                 ? drillLine.id
                 : undefined,
             linePly: drillLine ? drillPlyIndex : undefined,
+            linePgn: drillLine
+              ? drillLine.moves
+                  .slice(0, drillPlyIndex)
+                  .map((m, i) =>
+                    i % 2 === 0 ? `${Math.floor(i / 2) + 1}.${m.san}` : m.san,
+                  )
+                  .join(' ')
+              : undefined,
+            lineNext: drillLine?.moves[drillPlyIndex]?.san,
             openingCatalog,
             reviewBrief: analysisReport
               ? formatReviewBriefForCoach(analysisReport)
