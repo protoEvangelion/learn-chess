@@ -682,6 +682,82 @@ function questionMoveFacts(fen: string, question: string): string | null {
   return `MOVES NAMED IN HIS QUESTION, checked against LEGAL MOVES: ${parts.join('; ')}.`
 }
 
+/**
+ * Attacked pieces, computed from the FEN. A cheap model reading a drill card
+ * will happily claim "the queen cannot take there" (or that a knight is
+ * defended when it is not). Stating who attacks what removes the guesswork,
+ * including whether a capture is free or just a trade.
+ */
+function captureFacts(fen: string): string | null {
+  let chess: Chess
+  try {
+    chess = new Chess(fen)
+  } catch {
+    return null
+  }
+  const us = chess.turn()
+  const them = us === 'w' ? 'b' : 'w'
+  const name = (
+    piece: { type: string; color: string } | null | undefined,
+    square: string,
+  ) => (piece ? `${piece.type.toUpperCase()}${square}` : square)
+
+  const lines: string[] = []
+  const describe = (forColor: 'w' | 'b') => {
+    for (const row of chess.board()) {
+      for (const cell of row) {
+        if (!cell || cell.color !== forColor) continue
+        const attackers = chess.attackers(cell.square, forColor === us ? them : us)
+        if (attackers.length === 0) continue
+        const defenders = chess.attackers(cell.square, cell.color)
+        const attackText = attackers
+          .map((sq) => name(chess.get(sq), sq))
+          .slice(0, 3)
+          .join(', ')
+        const defendText =
+          defenders.length > 0
+            ? `defended by ${defenders
+                .map((sq) => name(chess.get(sq), sq))
+                .slice(0, 3)
+                .join(', ')}`
+            : 'defended by nothing'
+
+        // Play the capture and see what can recapture. This is the fact the
+        // model invents: "he takes, you take back" when nothing defends at all.
+        let followUp = ''
+        if (forColor !== us) {
+          const from = attackers[0]
+          try {
+            const probe = new Chess(fen)
+            probe.move({ from, to: cell.square, promotion: 'q' })
+            const recapture = probe.attackers(cell.square, them)
+            followUp =
+              recapture.length > 0
+                ? `; after ${name(chess.get(from), from)}x${cell.square} the recapture is ${recapture
+                    .map((sq) => name(probe.get(sq), sq))
+                    .slice(0, 3)
+                    .join(', ')}`
+                : `; after ${name(chess.get(from), from)}x${cell.square} there is no recapture`
+          } catch {
+            followUp = ''
+          }
+        }
+        lines.push(
+          `${name(cell, cell.square)} (${cell.color === 'w' ? 'White' : 'Black'}) attacked by ${attackText}, ${defendText}${followUp}`,
+        )
+      }
+    }
+  }
+  describe(them)
+  describe(us)
+  if (lines.length === 0) return null
+  return [
+    '--- Attacked pieces, computed from the FEN ---',
+    'Trust this over any line description or drill card. If it says there is no recapture, his capture simply wins material: say so instead of inventing a recapture.',
+    ...lines.slice(0, 6),
+  ].join('\n')
+}
+
 export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): string {
   const engineRows = (body.engineLines ?? [])
     .map((line) => legalEngineLine(body.fen, line))
@@ -764,6 +840,7 @@ export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): 
     `FEN: ${body.fen}`,
     positionFacts(body.fen),
     questionMoveFacts(body.fen, body.question),
+    captureFacts(body.fen),
     body.bestMove
       ? `ENGINE BEST MOVE (selected/option 1 focus): ${body.bestMove}. Prefer it only when that move is in LEGAL MOVES.`
       : null,
