@@ -36,7 +36,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'rook-bait',
     'Aitken Variation — rook bait',
-    'After Ba3 stops castling, Black can grab your a1-rook — and you win their queen. Classic Italian trap in the Aitken line.',
+    'Their king stays in the centre, so the greedy grab on a1 costs them the queen.',
     'C54',
     'giuoco-piano',
     [
@@ -74,7 +74,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'overload-a1',
     'Classical Variation — …h6',
-    'Black wastes a move on …h6, then snatches the corner rook. You smash f7 and chase the king.',
+    'They waste a move on the kingside and snatch the corner rook, so f7 gets smashed open.',
     'C53',
     'giuoco-piano',
     [
@@ -118,7 +118,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'pin-and-lift',
     'Aitken Variation — bishop trap',
-    'Ba3 keeps Black’s king in the center. Then Rc1 and Qa4 trap the dark-squared bishop that got greedy on c3.',
+    'Keep their king uncastled, then trap the bishop that wandered to c3.',
     'C54',
     'giuoco-piano',
     [
@@ -158,7 +158,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'skewer-queue',
     'Aitken Variation — …Bb4',
-    'Same Aitken setup (Ba3), but Black blocks with …Bb4. Trade bishops, then Qe1+ wins the knight.',
+    'Same uncastled king, and a queen check on the e-file picks up the loose knight.',
     'C54',
     'giuoco-piano',
     [
@@ -196,7 +196,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'quiet-castle',
     'Classical Variation — quiet …h6',
-    'Black plays slow …h6 instead of …Nf6. You open the center with d4, develop, and castle with a free lead.',
+    'They play slowly, so open the centre and finish developing with the better game.',
     'C53',
     'giuoco-piano',
     [
@@ -222,7 +222,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'bishop-retreat',
     'Greco Gambit — Traditional Line',
-    'Black retreats …Bb6 instead of checking on b4. Push e5–d5, kick the knights, and leave their structure messy.',
+    'Their bishop steps back instead of hitting you, so push the pawns and wreck their pieces.',
     'C54',
     'giuoco-piano',
     [
@@ -254,7 +254,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'knight-kick-mate',
     'Moeller-Therkatz — …Ne5 mate',
-    'In the Moeller-Therkatz Attack, …Ne5 is a lemon. Crash through on g7 and finish with a back-rank mate.',
+    'Their knight wanders and helps nothing, so break through on g7 and mate on the back rank.',
     'C54',
     'giuoco-piano',
     [
@@ -302,7 +302,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'rook-sweep',
     'Moeller-Therkatz — rook lift',
-    'Same Moeller-Therkatz start as the mate line, but Black’s knights hold differently — you win material with doubled rooks.',
+    'They hold the kingside, so lift the rook, double on the files and win material.',
     'C54',
     'giuoco-piano',
     [
@@ -354,7 +354,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'bishop-hold',
     'Moeller-Therkatz Attack',
-    'Black’s best try is …Bf6. You pin on e4, regain the piece, and keep a lasting kingside attack.',
+    'Their best defence is the bishop, so pin it, win the piece back and keep the attack.',
     'C54',
     'giuoco-piano',
     [
@@ -390,7 +390,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'storm-f7',
     'Moeller-Therkatz — f7 sacrifice',
-    'From the main Moeller-Therkatz, …h6 lets you check on b5 and sacrifice on f7 to drag the king into the open.',
+    'They defend passively, so give up f7 to drag their king out into the open.',
     'C54',
     'giuoco-piano',
     [
@@ -436,7 +436,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'soft-mate-net',
     'Moeller-Therkatz — h8 mate',
-    'Black steps wrong after Bb5+. Your queen and rook force the king into the corner for Qh8#.',
+    'One wrong step after the check and the queen and rook force the king into the corner.',
     'C54',
     'giuoco-piano',
     [
@@ -488,7 +488,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'bazooka-file',
     'Moeller-Therkatz — …Bd7',
-    'Black blocks Bb5+ with …Bd7. Double rooks on the open e-file and break through on e7.',
+    'They block the check, so double rooks on the open file and break through in the centre.',
     'C54',
     'giuoco-piano',
     [
@@ -534,7 +534,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'king-hunt-draw',
     'Therkatz-Herzog Variation',
-    'The named h7 knight sacrifice after Black castles — Qh5+ and Rh4 start a direct mating attack.',
+    'The knight on h7 goes for the king, and queen and rook finish the hunt.',
     'C54',
     'giuoco-piano',
     [
@@ -576,7 +576,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'tempo-recapture',
     'Moeller-Therkatz — …O-O',
-    'After …Ne5, Black castles instead of grabbing more. Recapture on c4 with the queen and keep developing with tempo.',
+    'They castle instead of grabbing, so recapture with the queen and keep developing.',
     'C54',
     'giuoco-piano',
     [
@@ -612,7 +612,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'fork-check',
     'Two Knights, Open — queen fork',
-    'Black grabs …Nxe4 too early. Qd5 forks the loose knight and f7 — a simple Open Variation trap.',
+    'They grab on e4 too early, and a queen check forks the loose knight and f7.',
     'C56',
     'two-knights',
     [
@@ -638,7 +638,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'central-clamp',
     'Scotch Invitation Declined',
-    'Against Two Knights, Black answers d4 with solid …d6. Clamp the center with d5 and enjoy the space.',
+    'They answer the centre solidly, so clamp it with the pawn and play with more space.',
     'C56',
     'two-knights',
     [
@@ -658,7 +658,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'loose-queen',
     'Anderssen Attack — …Qd8',
-    'Scotch Gambit Anderssen Attack: after Nc3, …Qd8 walks into Rxe4+ and you win the exchange.',
+    'Their queen strays into a check that wins the exchange.',
     'C56',
     'two-knights',
     [
@@ -694,7 +694,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'pin-royal',
     'Anderssen Attack — …Qa5',
-    'The Main Line start (…Qa5). You pile on the e-file, take on e6, and leave Black’s structure wrecked.',
+    'The main line: pile on the open file, take on e6 and leave their pawns wrecked.',
     'C56',
     'two-knights',
     [
@@ -732,7 +732,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'structure-crunch',
     'Anderssen Attack — broken pawns',
-    'Same Anderssen Attack with …Qd8, but queens come off. Sit on the weak c-pawns with a rook.',
+    'The queens come off, so pile on the weak c-pawns with the rook and grind.',
     'C56',
     'two-knights',
     [
@@ -768,7 +768,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'quiet-queen',
     'Anderssen Attack — …Qh5',
-    'Black swings the queen to h5. Trade into a quiet bind where their d-pawn is a lasting target.',
+    'Their queen swings out, so trade into a quiet bind with a lasting target.',
     'C56',
     'two-knights',
     [
@@ -804,7 +804,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'long-castle-battery',
     'Philidor, Exchange — Antoshin',
-    'Philidor Exchange with …Be7 (Antoshin setup). Castle queenside and aim Qd2/Bf4 at their king.',
+    'They place the bishop early, so castle long and aim queen and bishop at their king.',
     'C41',
     'philidor',
     [
@@ -830,7 +830,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'trade-and-castle',
     'Philidor — …Nc6 / Bb5',
-    'Black develops …Nc6; you pin with Bb5, trade down in the center, then castle long for an attack.',
+    'They develop the knight, so pin it, trade in the centre and castle long to attack.',
     'C41',
     'philidor',
     [
@@ -860,7 +860,7 @@ export const ITALIAN_LINES: DrillLine[] = [
   line(
     'pinpoint-attack',
     'Philidor — queen recapture',
-    'After …exd4 you take with the queen, damage the queenside, pin with Bg5, and castle long.',
+    'They take with the queen, so damage the queenside, pin and castle long.',
     'C41',
     'philidor',
     [

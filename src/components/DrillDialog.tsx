@@ -315,9 +315,6 @@ export const DrillDialog: FC<Props> = ({
                       const done = progress.discovered.includes(l.id)
                       const perfect = (progress.perfected[l.id] ?? 0) >= 3
                       const flag = perfect ? '★★★' : done ? '★' : ''
-                      const family = DRILL_FAMILIES.find(
-                        (f) => f.id === l.family,
-                      )
                       return (
                         <SelectItem key={l.id} value={l.id} textValue={l.name}>
                           <span className="drill-line-select-row">
@@ -328,11 +325,6 @@ export const DrillDialog: FC<Props> = ({
                             {flag ? (
                               <span className="text-muted-foreground">
                                 {flag}
-                              </span>
-                            ) : null}
-                            {family ? (
-                              <span className="drill-line-family-chip">
-                                {family.label}
                               </span>
                             ) : null}
                           </span>

@@ -48,7 +48,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-trap-panov-rook',
     'Accelerated Panov — rook on c1',
-    'White grabs on d5 with the queen. We jump to c5 and d3, ignore the hanging knight with Rc8, then trade queens so our rook lands on c1 and freezes their whole queenside.',
+    'White grabs on d5, so hit the queen, ignore the hanging knight and trade into the c1 rook.',
     'B10',
     [
       e4,
@@ -85,7 +85,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-trap-na4',
     'Two Knights — corner the knight',
-    'White skips d4, props the center with f3, then parks the knight on a4. We squeeze it with e6 and b5; when it jumps to c5, we take it with the bishop.',
+    'White parks the knight on a4 and props the centre, so squeeze it with pawns and win it.',
     'B10',
     [
       e4,
@@ -109,7 +109,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-trap-nd6',
     'White trap — smothered mate',
-    'A classic White trap. After we develop the bishop to f5, they put the queen on e2 and leave d4 hanging. Do not play the natural Nd7 — grab the pawn with Qxd4 and punish the early queen sortie.',
+    'A White trap: the queen leaves d4 hanging, but the mate comes first, so do not take.',
     'B18',
     [
       e4,
@@ -137,7 +137,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-trap-h-rook',
     'Ng3 line — rook and promotion',
-    'They retreat the knight to g3. We throw the h-pawn, open the h-file, sack the rook on h2, then check with the queen and promote the pawn they cannot stop.',
+    'They retreat the knight, so throw the h-pawn, sack on h2 and promote.',
     'B15',
     [
       e4,
@@ -169,7 +169,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-trap-reti',
     'White trap — Reti mate',
-    'The famous Reti vs Tartakower trap. We grab the e5-pawn with the queen, they castle long, and if we take the knight on e4, Qd8+ and the bishops finish a mating net.',
+    'The famous trap: grabbing the e5-pawn lets them castle long and mate you.',
     'B15',
     [
       e4,
@@ -203,7 +203,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-botvinnik-carls',
     'Advance, Botvinnik-Carls — take on c5',
-    'White pushes e5 for space. We always chip d4 with c5; after they take, we play e6 and meet Be3 with Qc7, then grab on c5 and develop toward a kingside knight hop.',
+    'White pushes e5 for space, so chip d4 with c5 and hit the advanced pawn.',
     'B12',
     [
       e4,
@@ -234,7 +234,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-exchange',
     'Exchange, Rubinstein — bishop to f4',
-    'White trades on d5, then develops the bishop to d3 and supports the center with c3. We develop both knights, and they put the dark bishop on f4.',
+    'White trades on d5 and props the centre, so develop both knights and free the bishop.',
     'B13',
     [
       e4,
@@ -257,7 +257,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-panov',
     'Panov Attack — isolated pawn',
-    'White trades on d5 and plays c4, then trades again so the d5-pawn stands alone. We develop the bishop to d6, and both sides castle.',
+    'White leaves an isolated d-pawn, so blockade it, develop and attack it.',
     'B14',
     [
       e4,
@@ -288,7 +288,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-classical',
     'Classical, Seirawan — bishop to d6',
-    'We develop the light bishop, they chase it with h4 and h5, and we trade it off on d3. They castle queenside, and the idea is a solid setup with the dark bishop on d6.',
+    'White chases the bishop, so trade it off, castle queenside and hit the centre.',
     'B19',
     [
       e4,
@@ -324,7 +324,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-karpov',
     'Karpov, Modern Main Line — queen to e4',
-    'After the knight comes to d7, they jump to g5 and we meet it with the other knight. We develop the bishop to d6, kick their knight, and trade it off so their queen lands on e4.',
+    'White jumps the knight forward, so meet it with the other knight and free the bishop.',
     'B17',
     [
       e4,
@@ -355,7 +355,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-tartakower',
     'Tartakower, Perlis — castle and h6',
-    'They trade knights on f6 and we recapture with the e-pawn. We castle, put the bishop on d6, and meet their queen on c2 with h6.',
+    'The knights come off, so recapture with the e-pawn, castle and blunt their queen.',
     'B15',
     [
       e4,
@@ -383,7 +383,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-alien-gambit',
     'Alien Gambit — take on f7',
-    'The Tartakower turns into the Alien Gambit: their knight jumps to g5 and sacks itself on f7. Take it, then hit d4 with c5 and develop — the natural Bg4 runs into Ne5+ and hands the piece back with a raging attack.',
+    'Their knight sacks itself on f7, so take it and hit the pieces left loose.',
     'B15',
     [
       e4,
@@ -432,7 +432,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-maroczy',
     'Maróczy Gambit — accept on d4',
-    'White plays f3, a gambit that opens the f-file. We strike in the center with e5 and accept the gambit by taking on d4, after which their bishop comes to c4 aiming at f7.',
+    'White gambits with f3 to open the f-file, so strike with e5 and take the pawn.',
     'B12',
     [
       e4,
@@ -455,7 +455,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-two-knights',
     'Two Knights, Mindeno — bishop to h5',
-    'White develops both knights instead of taking the center with d4. We pin the knight on f3, they ask the bishop a question with h3, and the book keeps the pin by stepping to h5.',
+    'White develops both knights instead of the centre, so pin one and hold the middle.',
     'B11',
     [
       e4,
@@ -475,7 +475,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-modern',
     'Modern Variation — knight recaptures',
-    'White develops the knight to d2. We take on e4 and they recapture with that knight. From here the game splits into the Classical or the Karpov.',
+    'White recaptures with the knight, so take on e4 and choose the plan from there.',
     'B15',
     [
       e4,
