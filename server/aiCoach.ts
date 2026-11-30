@@ -1,20 +1,33 @@
 import { streamText } from 'ai'
 
-/** Cheap, fast model for Stockfish-grounded coaching. */
+/**
+ * Fast, non-reasoning model for Stockfish-grounded coaching.
+ *
+ * Measured through the gateway on the real chat prompt (same question, 600
+ * output tokens):
+ *   deepseek/deepseek-v4.1-flash        ~38 s, and with a small token budget it
+ *                                       spends every token reasoning and returns
+ *                                       no answer at all
+ *   deepseek/deepseek-v4.1-flash-fast   5.9 s, still 464 reasoning tokens
+ *   openai/gpt-4.1-mini-fast            3.4 s, no reasoning tokens
+ *   anthropic/claude-haiku-4.5          2.8 s, no reasoning tokens
+ *
+ * A reasoning model behind a 60 s serverless cap is the whole problem: thinking
+ * time is not ours to budget. Default to a model that answers immediately and
+ * keep the reasoning budget at none. Override with AI_COACH_MODEL.
+ */
 export const EXPLAIN_MODEL =
-  process.env.AI_COACH_MODEL ?? 'deepseek/deepseek-v4.1-flash'
+  process.env.AI_COACH_MODEL ?? 'anthropic/claude-haiku-4.5'
+
+/** Reasoning tokens count against maxOutputTokens and against the wall clock. */
+export const COACH_REASONING = 'none' as const
 
 /**
- * DeepSeek V4.1 Flash effort, via the AI SDK (AI Gateway).
- * Catalog effort for this model: none | low | high | max.
- *
- * Keep `low` for coaching quality, but give the model enough output budget:
- * reasoning tokens count against maxOutputTokens. At 1,200/4,000 the model
- * spent the whole budget thinking and returned no answer text for longer
- * review questions ("AI Gateway returned no text"). 8,000 leaves room for
- * reasoning plus the answer.
+ * Enough for three sentences plus a short JSON wrapper. Deliberately small: a
+ * provider that starts thinking cannot silently spend 40 s of the function's
+ * life before writing anything.
  */
-export const COACH_REASONING = 'low' as const
+const COACH_MAX_TOKENS = 900
 
 function deltaText(part: { text?: unknown; delta?: unknown }): string {
   if (typeof part.text === 'string') return part.text
@@ -194,7 +207,7 @@ async function readCoachAnswer(
       model: EXPLAIN_MODEL,
       prompt,
       abortSignal: attempt.signal,
-      maxOutputTokens: 8_000,
+      maxOutputTokens: COACH_MAX_TOKENS,
       reasoning: COACH_REASONING,
       // A gateway that never starts answering used to sit on the whole budget
       // and then get killed by maxDuration, which the browser sees as a dropped
