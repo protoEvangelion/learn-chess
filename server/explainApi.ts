@@ -53,6 +53,11 @@ export type ExplainRequest = {
   plyHint?: string
   /** Drill / opening practice line — injects a cached briefing into the prompt. */
   openingLineId?: string
+  /**
+   * How many moves of the drill line are on the board. Lets the coach tell the
+   * line plan (which includes future moves) apart from the current position.
+   */
+  linePly?: number
 }
 
 export type OpeningCatalogEntry = {
@@ -81,6 +86,11 @@ export type CoachChatRequest = {
   }>
   /** Drill / opening practice line — injects a cached briefing into the prompt. */
   openingLineId?: string
+  /**
+   * How many moves of the drill line are on the board. Lets the coach tell the
+   * line plan (which includes future moves) apart from the current position.
+   */
+  linePly?: number
   /**
    * Compact catalog of practiced opening drills (e.g. Italian pack).
    * Lets post-game chat answer “could I have used my lines better?”.
@@ -703,6 +713,8 @@ function captureFacts(fen: string): string | null {
   ) => (piece ? `${piece.type.toUpperCase()}${square}` : square)
 
   const lines: string[] = []
+  /** Captures by the side to move that simply win material. */
+  const freeCaptures: string[] = []
   const describe = (forColor: 'w' | 'b') => {
     for (const row of chess.board()) {
       for (const cell of row) {
@@ -738,6 +750,10 @@ function captureFacts(fen: string): string | null {
                     .slice(0, 3)
                     .join(', ')}`
                 : `; after ${name(chess.get(from), from)}x${cell.square} there is no recapture`
+            if (recapture.length === 0) {
+              const san = sanForUciFen(fen, from, cell.square)
+              if (san) freeCaptures.push(san)
+            }
           } catch {
             followUp = ''
           }
@@ -751,11 +767,29 @@ function captureFacts(fen: string): string | null {
   describe(them)
   describe(us)
   if (lines.length === 0) return null
+  const mandatory =
+    freeCaptures.length > 0
+      ? `MANDATORY: if he asks why the side on the board did not take one of these pieces, start your answer with the exact clause "${freeCaptures[0]} is legal and nothing recaptures it." Then explain what the drill line prefers and why. Never claim a recapture or a defender for it.`
+      : null
   return [
     '--- Attacked pieces, computed from the FEN ---',
     'Trust this over any line description or drill card. If it says there is no recapture, his capture simply wins material: say so instead of inventing a recapture.',
     ...lines.slice(0, 6),
-  ].join('\n')
+    mandatory,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** SAN for a from/to pair in a FEN, for wording the fact block. */
+function sanForUciFen(fen: string, from: string, to: string): string | null {
+  try {
+    const chess = new Chess(fen)
+    const move = chess.move({ from, to, promotion: 'q' })
+    return move?.san ?? null
+  } catch {
+    return null
+  }
 }
 
 export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): string {
@@ -823,6 +857,17 @@ export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): 
         ].join('\n')
       : null
 
+  // Order matters: everything narrative (line plan, catalog, card, history) goes
+  // first, and the computed position facts sit immediately before the question.
+  // A card that mentions a square two moves ahead used to be the last thing the
+  // model read, and it answered about that square instead of the board.
+  const cardBlock = body.explanation
+    ? [
+        '--- Coach card already shown to the player (it describes the drill line, so it may be ahead of or behind the board) ---',
+        body.explanation,
+      ].join('\n')
+    : null
+
   return [
     COACH_CHAT_RULES,
     '',
@@ -830,12 +875,19 @@ export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): 
       ? [
           '--- Opening practice context: the LINE this drill teaches (moves before AND after the current position; not a picture of the board) ---',
           openingBrief,
+          typeof body.linePly === 'number'
+            ? `Drill progress: ${body.linePly} move(s) of the line are on the board. Anything the plan says about later moves has NOT happened yet, and earlier moves are already played.`
+            : null,
+          'Board reminder: the squares on screen are the FEN at the bottom of this prompt, never the last move named in the plan.',
           '',
-        ].join('\n')
+        ]
+          .filter(Boolean)
+          .join('\n')
       : null,
     catalog,
     voice,
     conversation,
+    cardBlock,
     '--- Current position (authoritative) ---',
     `FEN: ${body.fen}`,
     positionFacts(body.fen),
@@ -850,12 +902,6 @@ export function buildChatPrompt(body: CoachChatRequest, openingBrief?: string): 
         : `Engine eval: ${body.evalLabel}`
       : null,
     engineBlock,
-    body.explanation
-      ? [
-          '--- Coach card already shown to the player (it describes the drill line, so it may be ahead of or behind the board) ---',
-          body.explanation,
-        ].join('\n')
-      : null,
     '',
     `Player question: ${body.question.trim()}`,
   ]

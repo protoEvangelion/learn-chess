@@ -1855,6 +1855,7 @@ export default function App() {
                 drillStatus === 'complete')
                 ? drillLine.id
                 : undefined,
+            linePly: drillLine ? drillPlyIndex : undefined,
             openingCatalog,
             reviewBrief: analysisReport
               ? formatReviewBriefForCoach(analysisReport)
