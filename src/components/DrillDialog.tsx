@@ -24,6 +24,8 @@ import { drillLineSourceUrl, noteForPly } from '@/lib/drills/engine'
 import type { DrillLine, DrillOpeningId, DrillProgress } from '@/lib/drills/types'
 import {
   DRILL_FAMILIES,
+  DRILL_SECTIONS,
+  drillSectionId,
   DRILL_OPENING_TITLES,
   drillOpeningId,
   drillPlyPreview,
@@ -134,9 +136,15 @@ export const DrillDialog: FC<Props> = ({
       lines: group.lines.filter((l) => drillOpeningId(l) === openingId),
     }))
     .filter((group) => group.lines.length > 0)
+  const openingLines = lineGroups.flatMap((group) => group.lines)
+  // Section headers ("Basics", "Traps", "Attacks") order the picker; the family
+  // chip on each row still says which defence the line belongs to.
+  const sectionGroups = DRILL_SECTIONS.map((section) => ({
+    ...section,
+    lines: openingLines.filter((l) => drillSectionId(l) === section.id),
+  })).filter((group) => group.lines.length > 0)
   const lineMatches = line ? drillOpeningId(line) === openingId : false
   const shownLine = lineMatches ? line : null
-  const openingLines = lineGroups.flatMap((group) => group.lines)
   const lineNumber = shownLine
     ? openingLines.findIndex((l) => l.id === shownLine.id) + 1
     : 0
@@ -275,6 +283,11 @@ export const DrillDialog: FC<Props> = ({
                 <SelectValue placeholder="Pick a line to practice">
                   {shownLine ? (
                     <span className="drill-line-select-row">
+                      <span className="drill-line-section-chip">
+                        {DRILL_SECTIONS.find(
+                          (section) => section.id === drillSectionId(shownLine),
+                        )?.label ?? 'Lines'}
+                      </span>
                       <span className="drill-line-family-chip">
                         {familyMeta?.label ?? 'Line'}
                       </span>
@@ -288,20 +301,23 @@ export const DrillDialog: FC<Props> = ({
                 align="start"
                 className="drill-line-select-content max-h-72"
               >
-                {lineGroups.map(({ family, lines }) => (
-                  <SelectGroup key={family.id}>
+                {sectionGroups.map((section) => (
+                  <SelectGroup key={section.id}>
                     <SelectLabel className="drill-line-group-label">
-                      {family.label}
+                      {section.label}
                       <span className="drill-line-group-blurb">
-                        {family.blurb}
+                        {section.blurb}
                       </span>
                     </SelectLabel>
-                    {lines.map((l) => {
+                    {section.lines.map((l) => {
                       const lineNo =
                         openingLines.findIndex((x) => x.id === l.id) + 1
                       const done = progress.discovered.includes(l.id)
                       const perfect = (progress.perfected[l.id] ?? 0) >= 3
                       const flag = perfect ? '★★★' : done ? '★' : ''
+                      const family = DRILL_FAMILIES.find(
+                        (f) => f.id === l.family,
+                      )
                       return (
                         <SelectItem key={l.id} value={l.id} textValue={l.name}>
                           <span className="drill-line-select-row">
@@ -312,6 +328,11 @@ export const DrillDialog: FC<Props> = ({
                             {flag ? (
                               <span className="text-muted-foreground">
                                 {flag}
+                              </span>
+                            ) : null}
+                            {family ? (
+                              <span className="drill-line-family-chip">
+                                {family.label}
                               </span>
                             ) : null}
                           </span>

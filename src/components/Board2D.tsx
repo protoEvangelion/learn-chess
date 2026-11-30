@@ -7,7 +7,6 @@ import { checkIfSelectedPieceCanMoveHere } from '@logic/pieces'
 import {
   PIECE_SAFETY_COLOR,
   positionKey,
-  tradeMarkerLabel,
   washColorForPreview,
 } from '@/logic/movePreview'
 import { useBoardPlay, type GameOver } from '@/components/useBoardPlay'
@@ -455,14 +454,6 @@ export const Board2D: FC<{
                           : undefined
                       }
                     />
-                  )}
-                  {preview?.captureTrade && (
-                    <span
-                      className="board-2d-trade"
-                      style={{ color: preview.captureTrade.label === 'losing' ? '#ff4040' : '#ecfdf5' }}
-                    >
-                      {tradeMarkerLabel(preview.captureTrade)}
-                    </span>
                   )}
                 </button>
               )

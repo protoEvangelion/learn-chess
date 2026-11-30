@@ -108,6 +108,71 @@ export const DRILL_FAMILIES: Array<{
   },
 ]
 
+/** Learner-facing grouping inside an opening pack. */
+export type DrillSectionId = 'basics' | 'traps' | 'attacks'
+
+export const DRILL_SECTIONS: Array<{
+  id: DrillSectionId
+  label: string
+  blurb: string
+}> = [
+  {
+    id: 'basics',
+    label: 'Basics',
+    blurb: 'Main lines and how to handle them',
+  },
+  {
+    id: 'traps',
+    label: 'Traps',
+    blurb: 'Punish their mistake, or avoid theirs',
+  },
+  {
+    id: 'attacks',
+    label: 'Attacks',
+    blurb: 'King hunts, sacrifices and mating nets',
+  },
+]
+
+/**
+ * Section per line. Anything not listed falls back to `basics`, and the
+ * `caro-trap-` prefix is always a trap, so a new trap line lands in the right
+ * section without touching this map.
+ */
+const SECTION_BY_LINE: Record<string, DrillSectionId> = {
+  // Italian
+  'quiet-castle': 'basics',
+  'bishop-hold': 'basics',
+  'central-clamp': 'basics',
+  'tempo-recapture': 'basics',
+  'trade-and-castle': 'basics',
+  'structure-crunch': 'basics',
+  'quiet-queen': 'basics',
+  'rook-bait': 'traps',
+  'pin-and-lift': 'traps',
+  'skewer-queue': 'traps',
+  'fork-check': 'traps',
+  'loose-queen': 'traps',
+  'knight-kick-mate': 'traps',
+  'soft-mate-net': 'traps',
+  'overload-a1': 'attacks',
+  'storm-f7': 'attacks',
+  'king-hunt-draw': 'attacks',
+  'bazooka-file': 'attacks',
+  'rook-sweep': 'attacks',
+  'pin-royal': 'attacks',
+  'long-castle-battery': 'attacks',
+  'pinpoint-attack': 'attacks',
+  // Caro-Kann
+  'caro-alien-gambit': 'traps',
+}
+
+export function drillSectionId(line: { id: string }): DrillSectionId {
+  const explicit = SECTION_BY_LINE[line.id]
+  if (explicit) return explicit
+  if (line.id.startsWith('caro-trap-')) return 'traps'
+  return 'basics'
+}
+
 export type DrillLine = {
   id: string
   name: string

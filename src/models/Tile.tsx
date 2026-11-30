@@ -1,16 +1,10 @@
 import type { FC, Ref } from 'react'
 import { memo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Billboard, Text } from '@react-three/drei'
 import type { Group, Mesh, MeshBasicMaterial } from 'three'
 import type { Position } from '../logic/board'
 import type { MovePreview, PieceSafety } from '../logic/movePreview'
-import {
-  PIECE_SAFETY_COLOR,
-  tradeMarkerColor,
-  tradeMarkerLabel,
-  washColorForPreview,
-} from '../logic/movePreview'
+import { PIECE_SAFETY_COLOR, washColorForPreview } from '../logic/movePreview'
 
 const getColor = (
   color: string,
@@ -176,28 +170,6 @@ const PremoveBorder: FC = () => (
   <BorderLayer y={RING_Y + 0.01} color="#a78bfa" />
 )
 
-const TradeMarker: FC<{ preview: MovePreview }> = ({ preview }) => {
-  const trade = preview.captureTrade
-  if (!trade) return null
-  const label = tradeMarkerLabel(trade)
-  const color = tradeMarkerColor(trade.label)
-  return (
-    <Billboard position={[0, 0.72, 0]} follow lockX={false} lockY={false} lockZ={false}>
-      <Text
-        fontSize={0.38}
-        color={color}
-        anchorX="center"
-        anchorY="middle"
-        outlineWidth={0.03}
-        outlineColor="#0a0a0c"
-        depthOffset={-1}
-      >
-        {label}
-      </Text>
-    </Billboard>
-  )
-}
-
 export const TileComponent: FC<{
   canMoveHere: Position | null
   color: string
@@ -306,9 +278,6 @@ export const TileComponent: FC<{
       {isOppCheckPreview && <OppCheckRing />}
       {pieceSafety && pieceSafety !== 'safe' && (
         <PieceSafetyBadge safety={pieceSafety} />
-      )}
-      {canMoveHere && movePreview?.captureTrade && (
-        <TradeMarker preview={movePreview} />
       )}
     </>
   )
