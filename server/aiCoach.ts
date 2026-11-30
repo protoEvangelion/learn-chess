@@ -1,31 +1,32 @@
 import { streamText } from 'ai'
 
 /**
- * Fast, non-reasoning model for Stockfish-grounded coaching.
+ * Cheap DeepSeek Flash, with thinking switched off.
  *
- * Measured through the gateway on the real chat prompt (same question, 600
- * output tokens):
- *   deepseek/deepseek-v4.1-flash        ~38 s, and with a small token budget it
- *                                       spends every token reasoning and returns
- *                                       no answer at all
- *   deepseek/deepseek-v4.1-flash-fast   5.9 s, still 464 reasoning tokens
- *   openai/gpt-4.1-mini-fast            3.4 s, no reasoning tokens
- *   anthropic/claude-haiku-4.5          2.8 s, no reasoning tokens
+ * Measured through the gateway on the real chat prompt (600 output tokens):
+ *   deepseek/deepseek-v4.1-flash, reasoning low     ~38 s   <- the bug
+ *   deepseek/deepseek-v4.1-flash, reasoning none    ~1.0 s
+ *   anthropic/claude-haiku-4.5, reasoning none      ~2.8 s
  *
- * A reasoning model behind a 60 s serverless cap is the whole problem: thinking
- * time is not ours to budget. Default to a model that answers immediately and
- * keep the reasoning budget at none. Override with AI_COACH_MODEL.
+ * The model was never the problem, the reasoning effort was: at ~38 s almost
+ * every answer hit the serverless cap, and with a small token budget the
+ * thinking used up every token and returned no text at all. Keep the cheap
+ * model, keep reasoning off. Override with AI_COACH_MODEL if you ever want a
+ * different provider.
  */
 export const EXPLAIN_MODEL =
-  process.env.AI_COACH_MODEL ?? 'anthropic/claude-haiku-4.5'
+  process.env.AI_COACH_MODEL ?? 'deepseek/deepseek-v4.1-flash'
 
-/** Reasoning tokens count against maxOutputTokens and against the wall clock. */
+/**
+ * Reasoning tokens count against maxOutputTokens and against the wall clock.
+ * `none` is what makes the cheap model answer in about a second.
+ */
 export const COACH_REASONING = 'none' as const
 
 /**
- * Enough for three sentences plus a short JSON wrapper. Deliberately small: a
- * provider that starts thinking cannot silently spend 40 s of the function's
- * life before writing anything.
+ * Enough for three sentences plus a short JSON wrapper. Deliberately small: if
+ * reasoning is ever turned back on, a runaway think cannot silently spend 40 s
+ * of the function's life before writing anything.
  */
 const COACH_MAX_TOKENS = 900
 
