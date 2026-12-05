@@ -403,6 +403,15 @@ body,
   touch-action: manipulation;
 }
 
+/* A piece you can pick up gets the grab hand, Chess.com-style. */
+.board-2d-sq[data-grabbable='true'] {
+  cursor: grab;
+}
+
+.board-2d[data-dragging='true'] .board-2d-sq {
+  cursor: grabbing;
+}
+
 .board-2d-sq:focus-visible {
   outline: 2px solid #f6f669;
   outline-offset: -3px;
@@ -412,15 +421,45 @@ body,
 .board-2d-piece {
   position: relative;
   z-index: 1;
-  width: 88%;
-  height: 88%;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   pointer-events: none;
   user-select: none;
+  /* Two-player mode turns the sprites instead of using inline transforms,
+     so the slide animation can own `transform` on its own. */
+  transform: rotate(var(--piece-yaw, 0rad));
 }
 
-.board-2d-piece.is-faded {
-  opacity: 0.35;
+/* The piece only leaves its square once a real drag has started, so a plain
+   click still shows the piece it selected. */
+.board-2d-piece.is-lifted {
+  opacity: 0;
+}
+
+/* Chess.com-style slide: the settled piece starts over its old square and
+   glides in. 12.5cqw is one board column, so the offset needs no JS sizing. */
+@keyframes board-2d-slide {
+  from {
+    transform: translate(var(--slide-dx, 0), var(--slide-dy, 0))
+      rotate(var(--piece-yaw, 0rad));
+  }
+  to {
+    transform: translate(0, 0) rotate(var(--piece-yaw, 0rad));
+  }
+}
+
+.board-2d-piece.is-sliding {
+  animation: board-2d-slide 160ms cubic-bezier(0.3, 0.1, 0.25, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-2d-piece.is-sliding {
+    animation: none;
+  }
+  .board-2d-eval-white {
+    transition: none;
+  }
 }
 
 .board-2d-ghost {
@@ -435,6 +474,7 @@ body,
   object-fit: contain;
   pointer-events: none;
   filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.35));
+  cursor: grabbing;
 }
 
 .board-2d-coord {
@@ -459,6 +499,7 @@ body,
 
 .board-2d-dot,
 .board-2d-ring,
+.board-2d-sel,
 .board-2d-wash,
 .board-2d-check,
 .board-2d-tip,
@@ -469,21 +510,28 @@ body,
 }
 
 .board-2d-dot {
-  width: 28%;
-  height: 28%;
+  width: 33.4%;
+  height: 33.4%;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(0, 0, 0, 0.14);
   z-index: 2;
 }
 
+/* Capture target: a ring around the whole square, over the enemy piece.
+   `border-width` takes no percentages, so the stroke is sized in board
+   container units (one column is 12.5cqw, the ring is 8.8% of that). */
 .board-2d-ring {
   inset: 0;
-  background: radial-gradient(
-    transparent 0 58%,
-    rgba(0, 0, 0, 0.18) 59% 78%,
-    transparent 79%
-  );
+  border-radius: 50%;
+  border: 1.1cqw solid rgba(0, 0, 0, 0.14);
   z-index: 2;
+}
+
+/* Selected square: same yellow Chess.com uses for the last move. */
+.board-2d-sel {
+  inset: 0;
+  z-index: 1;
+  background: rgba(255, 255, 51, 0.5);
 }
 
 .board-2d-wash {
@@ -547,7 +595,7 @@ body,
 }
 
 .stage[data-board-expand='true'] .board-2d {
-  --board-fit: min(100cqw, 100cqh);
+  --board-fit: min(calc(100cqw - 2rem), 100cqh);
   width: calc(var(--board-fit) * var(--board-scale, 1));
   box-shadow: none;
 }
@@ -563,7 +611,7 @@ body,
 }
 
 .stage[data-panel-open='true'] .board-2d {
-  --board-fit: min(100cqw, 100cqh);
+  --board-fit: min(calc(100cqw - 2rem), 100cqh);
   width: calc(var(--board-fit) * var(--board-scale, 1));
 }
 
@@ -5219,20 +5267,23 @@ body.is-review-coach-resizing canvas {
   flex-shrink: 0;
 }
 
+/* Column width is fixed so a wider label can never shift the board: the
+   track and the label are both absolutely positioned inside it. 1.5rem +
+   the 0.5rem gap matches the 2rem reserved in `.board-2d --board-fit`. */
 .board-2d-eval {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.3rem;
+  position: relative;
   flex: 0 0 auto;
+  width: 1.5rem;
   min-height: 0;
 }
 
 .board-2d-eval-track {
-  position: relative;
-  width: 0.55rem;
-  flex: 1 1 auto;
-  min-height: 2rem;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0.7rem;
+  transform: translateX(-50%);
   border-radius: 999px;
   overflow: hidden;
   background: #14121c;
@@ -5250,12 +5301,42 @@ body.is-review-coach-resizing canvas {
   transition: height 0.28s ease;
 }
 
+.board-2d-eval[data-flip='true'] .board-2d-eval-white {
+  top: 0;
+  bottom: auto;
+}
+
+/* 50% tick: pokes out of the track so it reads on the white and dark half. */
+.board-2d-eval-mid {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1.15rem;
+  height: 2px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 0 0 1px rgba(16, 14, 22, 0.6);
+  pointer-events: none;
+  z-index: 1;
+}
+
 .board-2d-eval-label {
-  font-size: 0.6rem;
+  position: absolute;
+  bottom: 0.15rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(12, 10, 18, 0.72);
+  color: #f4f2ef;
+  font-size: 0.56rem;
   font-weight: 700;
-  color: var(--sw-muted);
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  pointer-events: none;
+  z-index: 1;
 }
 
 /* Explorer rows filled from Stockfish when the opener has too few games. */

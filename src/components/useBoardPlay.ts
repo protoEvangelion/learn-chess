@@ -297,7 +297,7 @@ export function useBoardPlay({
   }, [])
 
   const commitSquare = useCallback(
-    (sq: Position | null) => {
+    (sq: Position | null, opts?: { fromDrop?: boolean }) => {
       const piece = selectedRef.current
       const legalMoves = movesRef.current
 
@@ -319,6 +319,13 @@ export function useBoardPlay({
         (m) => m.newPosition.x === sq.x && m.newPosition.y === sq.y,
       )
       if (!move) {
+        // A drag that misses every legal square snaps back with the piece
+        // still in hand (and its dots still up), the way Chess.com behaves.
+        // A plain click on an empty square does deselect.
+        if (opts?.fromDrop) {
+          setHoveredDestKey(null)
+          return
+        }
         setPremove(null)
         clearSelection()
         setHoveredDestKey(null)
@@ -390,7 +397,7 @@ export function useBoardPlay({
     (sq: Position | null) => {
       if (!draggingRef.current) return
       clearDragFlags()
-      commitSquare(sq)
+      commitSquare(sq, { fromDrop: true })
     },
     [clearDragFlags, commitSquare],
   )
@@ -648,6 +655,8 @@ export function useBoardPlay({
     premove,
     lastSelected,
     lastMoveSquares,
+    /** Just-settled move, used by the flat board to slide the piece in. */
+    lastMove: history.length ? history[history.length - 1] : null,
     redLightPosition,
     dragging,
     draggingRef,

@@ -1,8 +1,15 @@
-Kaneo chess pieces (Neo-inspired)
-Source: https://github.com/SmallChess/chess-pieces (chess_kaneo/)
-License: Creative Commons Attribution 4.0 International (CC BY 4.0)
-Attribution: SmallChess / Kaneo piece set
+Staunty chess pieces (Neo-inspired)
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/staunty
+Author: sadsnake1
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+         (CC BY-NC-SA 4.0) - https://creativecommons.org/licenses/by-nc-sa/4.0/
+Attribution: sadsnake1 for lichess.org
 
-These are used for drill-mode flat billboards. They are inspired by the
-look of Chess.com’s Neo set but are an independent CC-BY design — Chess.com
-Neo artwork is proprietary and is not bundled here.
+These are used for the 2D board and the drill-mode flat billboards. They are
+inspired by the look of Chess.com's Neo set but are an independent design;
+Chess.com Neo artwork is proprietary and is not bundled here.
+
+NOTE: the licence is non-commercial. If this app ever sells anything, swap this
+folder for a commercially licensed set (chess_kaneo from
+https://github.com/SmallChess/chess-pieces is CC BY 4.0) and update the
+`flat` theme credit in src/lib/themes.ts.

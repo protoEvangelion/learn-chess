@@ -1,5 +1,11 @@
-import type { Dispatch, FC, PointerEvent as ReactPointerEvent, SetStateAction } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import type {
+  CSSProperties,
+  Dispatch,
+  FC,
+  PointerEvent as ReactPointerEvent,
+  SetStateAction,
+} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Board, Position, Tile } from '@logic/board'
 import { checkIfPositionsMatch } from '@logic/board'
 import type { Color, Move, Piece, PieceType } from '@logic/pieces'
@@ -141,9 +147,38 @@ export const Board2D: FC<{
     size: number
   } | null>(null)
 
+  /**
+   * Slide-in of the piece that just landed. `lastMove` only changes identity
+   * when the history grows, so a re-render never replays the animation.
+   */
+  const [slide, setSlide] = useState<{
+    to: string
+    dx: number
+    dy: number
+  } | null>(null)
+  const slideSourceRef = useRef<typeof play.lastMove | undefined>(undefined)
+
   const flipped = seat === 'black'
   /** Whoever may pick up a piece right now; their squares swallow the gesture. */
   const sideToMove = playBothSides ? play.turn : playerColor
+
+  const lastMove = play.lastMove
+  // Layout effect: the settled board and the slide must reach the screen in the
+  // same frame, or the piece flashes on its new square before animating in.
+  useLayoutEffect(() => {
+    const previous = slideSourceRef.current
+    slideSourceRef.current = lastMove
+    // First observation is the board as loaded, not a move to animate.
+    if (previous === undefined || !lastMove || previous === lastMove) return
+    const dx = flipped
+      ? lastMove.to.x - lastMove.from.x
+      : lastMove.from.x - lastMove.to.x
+    const dy = flipped
+      ? lastMove.to.y - lastMove.from.y
+      : lastMove.from.y - lastMove.to.y
+    if (!dx && !dy) return
+    setSlide({ to: positionKey(lastMove.to), dx, dy })
+  }, [flipped, lastMove])
 
   /** Ghost follows the finger through the compositor, not through React. */
   const placeGhost = useCallback(
@@ -160,6 +195,14 @@ export const Board2D: FC<{
   handlePreviewHoverRef.current = play.handlePreviewHover
   const movePreviewsRef = useRef(play.movePreviews)
   movePreviewsRef.current = play.movePreviews
+
+  /** Ghost and slide both use board columns: 1 column = 12.5cqw of `.board-2d`. */
+  const slideStyle = slide
+    ? ({
+        '--slide-dx': `${slide.dx * 12.5}cqw`,
+        '--slide-dy': `${slide.dy * 12.5}cqw`,
+      } as CSSProperties)
+    : undefined
 
   /** Hover work is square-granular: crossing into a new square, not every move event. */
   const updateHover = useCallback((session: DragSession) => {
@@ -309,10 +352,15 @@ export const Board2D: FC<{
   return (
     <div className="board-2d-wrap">
       <div className="board-2d-figure">
-        <EvalBar2D whitePercent={evalWhitePercent} label={evalLabel} />
+        <EvalBar2D
+          whitePercent={evalWhitePercent}
+          label={evalLabel}
+          flipped={flipped}
+        />
         <div
           ref={boardRef}
           className="board-2d"
+          data-dragging={ghost ? 'true' : 'false'}
           role="grid"
           aria-label={
             flipped
@@ -362,9 +410,13 @@ export const Board2D: FC<{
                   : DARK
               const name = algebraic(tile.position)
               const piece = tile.piece
-              const faded =
+              const lifted =
                 !!ghost && !!piece && play.dragPieceId === piece.getId()
               const capture = !!canMoveHere && !!piece
+              const isSelected =
+                !!piece && !!selected && selected.getId() === piece.getId()
+              const key = positionKey(tile.position)
+              const sliding = slide?.to === key
 
               return (
                 <button
@@ -387,6 +439,9 @@ export const Board2D: FC<{
                     touchAction:
                       !readOnly && piece?.color === sideToMove ? 'none' : undefined,
                   }}
+                  data-grabbable={
+                    !readOnly && piece?.color === sideToMove ? 'true' : undefined
+                  }
                   onPointerDown={(e) => onPointerDown(e, tile)}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
@@ -414,6 +469,7 @@ export const Board2D: FC<{
                       style={{ background: washColorForPreview(preview) }}
                     />
                   )}
+                  {isSelected && !isWrong && <span className="board-2d-sel" />}
                   {isWrong && <span className="board-2d-wash board-2d-wrong" />}
                   {isPremove && !isWrong && (
                     <span className="board-2d-wash board-2d-premove" />
@@ -444,13 +500,28 @@ export const Board2D: FC<{
                   )}
                   {piece && (
                     <img
-                      className={`board-2d-piece${faded ? ' is-faded' : ''}`}
+                      className={`board-2d-piece${lifted ? ' is-lifted' : ''}${
+                        sliding ? ' is-sliding' : ''
+                      }`}
                       src={spriteSrc(piece.type, piece.color)}
                       alt=""
                       draggable={false}
                       style={
-                        pieceYaw
-                          ? { transform: `rotate(${pieceYaw}rad)` }
+                        pieceYaw || sliding
+                          ? ({
+                              ...slideStyle,
+                              ...(pieceYaw
+                                ? { '--piece-yaw': `${pieceYaw}rad` }
+                                : null),
+                            } as CSSProperties)
+                          : undefined
+                      }
+                      onAnimationEnd={
+                        sliding
+                          ? () =>
+                              setSlide((current) =>
+                                current?.to === key ? null : current,
+                              )
                           : undefined
                       }
                     />

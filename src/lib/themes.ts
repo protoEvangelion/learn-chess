@@ -422,8 +422,8 @@ export const PIECE_SETS: PieceSetTheme[] = [
     id: 'flat',
     name: 'Flat',
     credit:
-      'Kaneo — Neo-inspired set by SmallChess (CC BY 4.0), https://github.com/SmallChess/chess-pieces',
-    license: 'CC-BY-4.0',
+      'Staunty, Neo-inspired set by sadsnake1 for lichess.org — https://github.com/lichess-org/lila/tree/master/public/piece/staunty',
+    license: 'CC-BY-NC-SA-4.0',
     kind: 'flat',
     paths: {
       pawn: {
