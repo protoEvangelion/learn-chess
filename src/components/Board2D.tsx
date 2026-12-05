@@ -366,6 +366,8 @@ export const Board2D: FC<{
       frameRef.current = 0
     }
     setGhost(null)
+    // The landing-square ring belongs to the gesture, not to the cursor.
+    setHoverSquare(null)
   }, [])
 
   useEffect(
@@ -476,6 +478,8 @@ export const Board2D: FC<{
       return
     }
     if (e.button !== 0) return
+    // A left click anywhere on the board drops the right-click annotations.
+    if (arrows.length || marks.length) clearNotes()
     if (readOnly) {
       onReadOnlyPointerDown?.()
       return
@@ -718,8 +722,6 @@ export const Board2D: FC<{
                   onPointerEnter={(e) => {
                     // Touch has no hover: the tap already selected the piece.
                     if (e.pointerType !== 'mouse') return
-                    // The square under the cursor is where the piece would land.
-                    setHoverSquare(key)
                     if (dragRef.current?.moved || !canMoveHere || !preview) return
                     play.handlePreviewHover(
                       preview,
@@ -731,7 +733,6 @@ export const Board2D: FC<{
                   onPointerLeave={() => {
                     // A captured drag keeps every other square's leave silent.
                     if (dragRef.current?.moved) return
-                    setHoverSquare((current) => (current === key ? null : current))
                     play.handlePreviewHover(null, 0, 0, null)
                   }}
                 >
