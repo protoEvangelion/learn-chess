@@ -151,6 +151,10 @@ export type ReviewRequest = {
   plies: ReviewPlyPayload[]
 }
 
+/** The player reads US English; British spellings read as typos to him. */
+const US_ENGLISH_RULE =
+  'Use US English spelling only: center, color, defense, analyze, practice, gray, toward. Never British spellings such as centre, colour, defence, analyse. Plain ASCII: no em dashes or curly quotes in the answer.'
+
 /** Stable prefix — keep identical across asks for prompt-cache friendliness. */
 const COACH_RULES = [
   'You are a friendly chess coach helping a beginner–club player.',
@@ -173,13 +177,14 @@ const COACH_RULES = [
   'Take every piece square from the FEN, not from a line description. A drill card or plan can talk about a square the piece has not reached yet.',
   'Players type moves loosely: "bxe5" for a bishop capture, "nf3", "0-0", "castle short", "knight takes f7".',
   'Read the piece letter case-insensitively and prefer the reading that is legal here: Bxe5, not the b-pawn capture. If both are legal, cover both in one short clause. Never lecture about notation.',
-  'If he names an earlier move (“at move 5”, “25.Qd5”), judge it in THAT position, not the one on the board. Say which position you mean in a few words.',,
+  'If he names an earlier move (“at move 5”, “25.Qd5”), judge it in THAT position, not the one on the board. Say which position you mean in a few words.',
   'If earlier tips in this chat pointed at a move that is not in LEGAL MOVES, course-correct toward these engine options.',
   '',
   'Reply with ONLY a single JSON object (no markdown fences, no other text):',
   '{"explanation":"..."}',
-  'explanation: 4–8 short sentences, plain English, no markdown headings or bullet lists.',
+  'explanation: 2 short sentences. Never more than 3. Plain English, no markdown headings or bullet lists.',
   'Do not think out loud inside the JSON. Never write “we need”, “let’s check”, “actually”, or “wait”.',
+  US_ENGLISH_RULE,
 ].join('\n')
 
 /** Follow-up Q&A about the position, tips, and recommended move. */
@@ -192,15 +197,19 @@ const COACH_CHAT_RULES = [
   'Any move you name as playable in this position must be copied from LEGAL MOVES (SAN). If a move is not on that list, do not suggest it.',
   'You may still name a move you are only explaining, including the move he played and a reply by the other side.',
   'If he asks about a move that is not legal SAN, such as “nx2”, answer in words and name the real square (such as f2). Keep his word in the reply.',
+  'Any move in LEGAL MOVES, the engine list, the move table, or the game move list is REAL and LEGAL. Never call such a move illegal, impossible, or “not a legal move”.',
+  'Decide once and never write two answers that contradict each other.',
   'You may describe the other side’s plan in plain words (pieces, files, threats) even when it is not their turn.',
   'When he asks what to play on this move, prefer the ENGINE BEST MOVE if that move is in LEGAL MOVES.',
   'Players type moves loosely: "bxe5" for a bishop capture, "nf3", "0-0", "castle short", "knight takes f7".',
   'Read the piece letter case-insensitively and prefer the reading that is legal here: Bxe5, not the b-pawn capture. If both are legal, cover both in one short clause. Never lecture about notation.',
   'If he names an earlier move (“at move 5”, “25.Qd5”), judge it in THAT position, not the one on the board. Say which position you mean in a few words.',
-  'Plain English, 2–5 short sentences. No JSON, no markdown fences, no bullet lists unless the player asks for a list.',
+  'Plain English, 1–2 short sentences. Only go longer when the player explicitly asks for detail (then 5 at most).',
+  'No JSON, no markdown fences, no bullet lists unless the player asks for a list.',
   'Do not greet or restate the full tips unless asked.',
   'Do not think out loud. Never write “we need”, “let’s check”, “actually”, “wait”, or a question to yourself.',
   'Verify the board silently, then write only the finished answer.',
+  US_ENGLISH_RULE,
 ].join('\n')
 
 /** Ground-truth facts so follow-ups don’t rely on stale chat memory. */
@@ -342,6 +351,150 @@ export function dropIllegalSuggestions(fen: string, raw: string): string {
     }
   }
   return scrub(raw)
+}
+
+/** Run `fn` over the explanation string only, keeping a JSON card valid. */
+function mapExplanation(raw: string, fn: (text: string) => string): string {
+  const match = raw.match(/\{[\s\S]*\}/)
+  if (match) {
+    try {
+      const parsed = JSON.parse(match[0]) as { explanation?: unknown }
+      if (parsed && typeof parsed.explanation === 'string') {
+        parsed.explanation = fn(parsed.explanation)
+        return raw.replace(match[0], JSON.stringify(parsed))
+      }
+    } catch {
+      /* The reply is prose, not a coach card. */
+    }
+  }
+  return fn(raw)
+}
+
+/** British spellings the model slips into. The player reads US English. */
+const US_SPELLINGS: Record<string, string> = {
+  centre: 'center',
+  centres: 'centers',
+  centred: 'centered',
+  colour: 'color',
+  colours: 'colors',
+  coloured: 'colored',
+  defence: 'defense',
+  offence: 'offense',
+  analyse: 'analyze',
+  analyses: 'analyzes',
+  analysed: 'analyzed',
+  analysing: 'analyzing',
+  realise: 'realize',
+  realised: 'realized',
+  organise: 'organize',
+  organised: 'organized',
+  recognise: 'recognize',
+  recognised: 'recognized',
+  summarise: 'summarize',
+  prioritise: 'prioritize',
+  apologise: 'apologize',
+  favour: 'favor',
+  favourite: 'favorite',
+  favourable: 'favorable',
+  behaviour: 'behavior',
+  behaviours: 'behaviors',
+  practise: 'practice',
+  practising: 'practicing',
+  grey: 'gray',
+  towards: 'toward',
+  learnt: 'learned',
+  spelt: 'spelled',
+  cancelled: 'canceled',
+  travelling: 'traveling',
+  travelled: 'traveled',
+  labelled: 'labeled',
+  signalling: 'signaling',
+  judgement: 'judgment',
+  armour: 'armor',
+  manoeuvre: 'maneuver',
+  programme: 'program',
+  metre: 'meter',
+  litre: 'liter',
+}
+
+const US_SPELLING_WORD = new RegExp(
+  `\\b(${Object.keys(US_SPELLINGS).join('|')})\\b`,
+  'gi',
+)
+
+/** Deterministic US spelling, so a British word never reaches the card. */
+export function usEnglish(text: string): string {
+  return text.replace(US_SPELLING_WORD, (word) => {
+    const hit = US_SPELLINGS[word.toLowerCase()]
+    if (!hit) return word
+    if (word.length > 1 && word === word.toUpperCase()) return hit.toUpperCase()
+    if (word[0] === word[0]?.toUpperCase()) {
+      return `${hit[0]?.toUpperCase() ?? ''}${hit.slice(1)}`
+    }
+    return hit
+  })
+}
+
+/** A sentence that calls a move illegal, impossible, or unplayable. */
+const ILLEGALITY_CLAIM =
+  /\b(?:not|isn'?t|is not|was not)\s+(?:a\s+)?(?:legal|playable)\b|\billegal\b|\bimpossible\b|\b(?:can ?not|can'?t)\s+be\s+played\b/i
+
+function isDigit(value: string): boolean {
+  return value.length === 1 && value >= '0' && value <= '9'
+}
+
+/** Sentence split that keeps “1...fxe6”, “12.Rd1”, and “+3.4” whole. */
+function splitSentences(text: string): string[] {
+  const parts: string[] = []
+  let start = 0
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]
+    if (ch !== '.' && ch !== '!' && ch !== '?') continue
+    if (ch === '.') {
+      const prev = text[i - 1] ?? ''
+      const next = text[i + 1] ?? ''
+      if (prev === '.' || next === '.' || isDigit(prev) || isDigit(next)) continue
+    }
+    parts.push(text.slice(start, i + 1))
+    start = i + 1
+  }
+  if (start < text.length) parts.push(text.slice(start))
+  return parts.filter((part) => part.trim().length > 0)
+}
+
+function escapeRe(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * The coach once answered an engine suggestion with “Bxe6 is not a legal move”.
+ * A move chess.js can play is legal, so that sentence is wrong no matter what
+ * the model thought. Only sentences about a legal move go; a real illegality
+ * warning (“Nf6 is not legal here”) survives.
+ */
+export function dropFalseIllegality(fen: string, text: string): string {
+  const index = legalIndex(fen)
+  if (!index) return text
+  const sans = [...index.san].filter((san) => san.length >= 2)
+  const sentences = splitSentences(text)
+  const kept = sentences.filter((sentence) => {
+    if (!ILLEGALITY_CLAIM.test(sentence)) return true
+    return !sans.some((san) =>
+      new RegExp(`\\b${escapeRe(san)}\\b`).test(sentence),
+    )
+  })
+  if (kept.length === sentences.length) return text
+  const out = tidyMoveGaps(kept.join(' '))
+  // Nothing left means the whole reply was that one wrong claim.
+  if (!out) return 'That move is legal in this position, so ignore that objection.'
+  return out[0].toUpperCase() + out.slice(1)
+}
+
+/** Final pass on any coach reply: US spelling, no false illegality claims. */
+export function polishCoachText(fen: string, raw: string): string {
+  return mapExplanation(raw, (text) =>
+    dropFalseIllegality(fen, usEnglish(text)),
+  )
 }
 
 function describeMover(fen: string, from: string, to: string): string {
@@ -600,7 +753,7 @@ export function buildReviewPrompt(body: ReviewRequest, openingFacts: string): st
     '',
     'SAC HANDLING: if any sac line has e >= -1.00, name the single best sacrifice you missed in sentence 1 - the move and the one reason it works (king safety, no defenders, a piece that cannot come back). At most one sac mention per card. If every sac e is worse than -1.00, or no line has a sac, say nothing about sacrifices.',
     '',
-    'Write at most 3 short sentences. Never write a fourth. Plain English. No markdown headings or bullet lists.',
+    'Write at most 3 short sentences. Never write a fourth. Plain English, US spelling. No markdown headings or bullet lists.',
     'Sentence 1, say this first: the single biggest room for improvement, and the habit that builds it.',
     `Start sentence 1 with "As ${you}" so the color is never in doubt.`,
     `Use the worst X or M line marked you (you are ${you}) after the opening. Never call a line marked opp your mistake, and never describe a ${other} move as something you played.`,
@@ -652,7 +805,8 @@ function legalEngineLine(
       promotion,
     })
     if (!played?.san) return null
-    return `${played.san} (${line.from}→${line.to}) eval ${line.evalLabel}`
+    const mover = fen.trim().split(/\s+/)[1] === 'b' ? 'Black' : 'White'
+    return `${played.san} (${line.from}→${line.to}, a ${mover} move) eval ${line.evalLabel}`
   } catch {
     return null
   }
@@ -1897,7 +2051,10 @@ export async function handleExplainApi(
                 stopKeepAlive()
                 send({
                   type: 'done',
-                  text: dropIllegalSuggestions(body.fen, fullText),
+                  text: polishCoachText(
+                    body.fen,
+                    dropIllegalSuggestions(body.fen, fullText),
+                  ),
                 })
                 res.end()
               },
@@ -1953,7 +2110,7 @@ export async function handleExplainApi(
               (text) => send({ type: 'delta', text }),
               (fullText) => {
                 stopKeepAlive()
-                send({ type: 'done', text: fullText })
+                send({ type: 'done', text: usEnglish(fullText) })
                 res.end()
               },
               (err) => {
@@ -2008,7 +2165,10 @@ export async function handleExplainApi(
             (fullText) => {
               send({
                 type: 'done',
-                text: dropIllegalSuggestions(body.fen, fullText),
+                text: polishCoachText(
+                  body.fen,
+                  dropIllegalSuggestions(body.fen, fullText),
+                ),
               })
               res.end()
             },
