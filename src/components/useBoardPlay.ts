@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Board, Position, Tile } from '@logic/board'
 import { copyBoard } from '@logic/board'
 import type { Color, GameOverType, Move, Piece } from '@logic/pieces'
@@ -585,7 +585,11 @@ export function useBoardPlay({
   const finishRef = useRef(finishMovingPiece)
   finishRef.current = finishMovingPiece
 
-  useEffect(() => {
+  // Layout effect: the flat board has no mesh to animate, so settling must
+  // commit in the same frame the move was requested. A passive effect painted
+  // the piece on its old square for one frame after the drop, which read as a
+  // stutter right where the slide-in begins.
+  useLayoutEffect(() => {
     if (!autoSettle || !movingTo) return
     finishRef.current(movingTo.tile)
   }, [autoSettle, movingTo])

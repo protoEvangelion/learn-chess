@@ -507,6 +507,8 @@ export default function App() {
     boot.imported,
   )
   const [scrubIndex, setScrubIndex] = useState(boot.imported?.history.length ?? 0)
+  /** Arrow-key browse through the live game. Null means "showing the live board". */
+  const [browsePly, setBrowsePly] = useState<number | null>(null)
   const [analysisReport, setAnalysisReport] = useState<AnalysisReport | null>(
     null,
   )
@@ -694,19 +696,31 @@ export default function App() {
   const setMovingTo = useGameState((s) => s.setMovingTo)
   const movingTo = useGameState((s) => s.movingTo)
 
+  // Browsing an old position is read-only: the game state (`board`, `turn`) is
+  // untouched, only what the board renders and the FEN it analyses follow.
+  const liveBrowseIndex =
+    !reviewImport && !drillOpen && browsePly != null && browsePly < history.length
+      ? browsePly
+      : null
+  const browsing = liveBrowseIndex != null
+  const shownBoard = browsing ? history[liveBrowseIndex].board : board
+  const shownTurn = browsing ? history[liveBrowseIndex].piece.color : turn
+
   const fenHistory =
     reviewImport != null
       ? history.slice(0, scrubIndex)
       : drillStatus === 'complete' && drillReview
         ? drillReview.history.slice(0, drillPlyIndex)
-        : history
+        : browsing
+          ? history.slice(0, liveBrowseIndex)
+          : history
   const playedSans = useMemo(
     () => historyToSans(reviewImport != null ? history.slice(0, scrubIndex) : history),
     [history, reviewImport, scrubIndex],
   )
   const fen = useMemo(
-    () => boardToFen(board, turn, fenHistory),
-    [board, turn, fenHistory],
+    () => boardToFen(shownBoard, shownTurn, fenHistory),
+    [shownBoard, shownTurn, fenHistory],
   )
   const sharePgn = useMemo(() => {
     if (reviewImport?.pgn) return reviewImport.pgn
@@ -943,6 +957,13 @@ export default function App() {
     return playedMoveAtPly(reviewImport.history, scrubIndex)
   }, [reviewImport, scrubIndex])
 
+  /** Browsing a live game marks the move that led to the shown position. */
+  const browseHighlight = useMemo(() => {
+    if (liveBrowseIndex == null || liveBrowseIndex <= 0) return null
+    const ply = history[liveBrowseIndex - 1]
+    return ply ? { from: ply.from, to: ply.to } : null
+  }, [history, liveBrowseIndex])
+
   const reviewArrow = useMemo(() => {
     if (!reviewImport || !analysisReport || scrubIndex <= 0) return null
     // scrubIndex is the position after the selected move, so that move's
@@ -1076,7 +1097,9 @@ export default function App() {
 
   // Opponent Stockfish replies — live games only. See computerShouldReply.
   useEffect(() => {
-    if (!computerReplies || movingTo || pendingEngineMove) {
+    // Browsing an earlier position pauses the engine: it must not answer the
+    // position you are looking at, and it resumes when you return to live.
+    if (!computerReplies || movingTo || pendingEngineMove || browsing) {
       // Studying a line: drop a queued free-play reply. A drill preview
       // stays queued so the danger line can still play itself.
       if (analysisOpen && pendingEngineMove && !drillActive && !drillOpen) {
@@ -1158,6 +1181,7 @@ export default function App() {
     analysisOpen,
     showBestMove,
     computerReplies,
+    browsing,
   ])
 
   // Switching to two players mid-game must drop any queued engine reply.
@@ -2290,6 +2314,92 @@ export default function App() {
     [reviewImport],
   )
 
+  /**
+   * Left/right arrow stepping. Review scrubs the imported game, a finished
+   * drill scrubs the drill line, and a live game browses its own history
+   * read-only. `delta` is in plies.
+   */
+  const scrubDrillToRef = useRef(scrubDrillTo)
+  scrubDrillToRef.current = scrubDrillTo
+  const stepGame = useCallback(
+    (delta: number) => {
+      if (reviewImport) {
+        scrubTo(scrubIndex + delta)
+        return
+      }
+      if (drillOpen && drillStatus === 'complete') {
+        scrubDrillToRef.current(drillPlyIndex + delta)
+        return
+      }
+      if (drillOpen || history.length === 0) return
+      setBrowsePly((current) => {
+        const live = history.length
+        const next = (current ?? live) + delta
+        // Stepping past the last move returns to the live board.
+        if (next >= live) return null
+        return Math.max(0, next)
+      })
+    },
+    [
+      drillOpen,
+      drillPlyIndex,
+      drillStatus,
+      history.length,
+      reviewImport,
+      scrubIndex,
+      scrubTo,
+    ],
+  )
+
+  // Any position you browse is read-only: drop the live selection and its dots.
+  useEffect(() => {
+    if (!browsing) return
+    setSelected(null)
+    setMoves([])
+  }, [browsing])
+
+  // A new game (or an emptied history) must not leave the board browsing.
+  useEffect(() => {
+    if (browsePly == null) return
+    if (history.length === 0) setBrowsePly(null)
+    else if (browsePly > history.length) setBrowsePly(history.length)
+  }, [browsePly, history.length])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && browsing) {
+        const target = event.target instanceof HTMLElement ? event.target : null
+        // An open dialog owns Escape.
+        if (!target?.closest('[role="dialog"]')) setBrowsePly(null)
+        return
+      }
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      const tag = target?.tagName
+      if (
+        target?.isContentEditable ||
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT'
+      ) {
+        return
+      }
+      // A focused popup or a drag handle owns its own arrow keys.
+      if (
+        target?.closest(
+          '[role="listbox"], [role="menu"], [role="combobox"], [role="slider"], [role="separator"], [data-slot="select-content"], [data-slot="slider"]',
+        )
+      ) {
+        return
+      }
+      event.preventDefault()
+      stepGame(event.key === 'ArrowLeft' ? -1 : 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [browsing, stepGame])
+
   const previewReviewMove = useCallback(
     (move: { fen: string; san: string } | null) => {
       if (!reviewImport) return
@@ -3168,7 +3278,7 @@ export default function App() {
             <Board2D
               selected={selected}
               setSelected={setSelected}
-              board={board}
+              board={shownBoard}
               setBoard={setBoard}
               moves={moves}
               setMoves={setMoves}
@@ -3186,7 +3296,11 @@ export default function App() {
                 !!reviewImport ||
                 drillStatus === 'complete' ||
                 !!drillMistake ||
-                !!drillPreview
+                !!drillPreview ||
+                browsing
+              }
+              onReadOnlyPointerDown={
+                browsing ? () => setBrowsePly(null) : undefined
               }
               playBothSides={playBothSides}
               pieceYaw={pieceYaw}
@@ -3199,7 +3313,7 @@ export default function App() {
               validateMove={
                 drillStatus === 'playing' ? validateDrillMove : undefined
               }
-              highlightMove={reviewHighlight}
+              highlightMove={browsing ? browseHighlight : reviewHighlight}
             />
           ) : (
           <Canvas

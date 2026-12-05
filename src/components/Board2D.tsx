@@ -54,6 +54,13 @@ type DragSession = {
   hoverKey: string | null
 }
 
+/** Right-button gesture: no ghost, no hover, just a start square and the release point. */
+type NoteSession = {
+  pointerId: number
+  from: Position
+  rect: DOMRect
+}
+
 function squareFromRect(rect: DOMRect, clientX: number, clientY: number): Position | null {
   const x = clientX - rect.left
   const y = clientY - rect.top
@@ -62,6 +69,72 @@ function squareFromRect(rect: DOMRect, clientX: number, clientY: number): Positi
     x: Math.min(7, Math.floor((x / rect.width) * 8)),
     y: Math.min(7, Math.floor((y / rect.height) * 8)),
   }
+}
+
+/** Right-click annotations. Drawn in board units (0-8) so they scale with the board. */
+const BoardNotes: FC<{
+  arrow: { from: Position; to: Position } | null
+  mark: Position | null
+  flipped: boolean
+}> = ({ arrow, mark, flipped }) => {
+  if (!arrow && !mark) return null
+  const cx = (p: Position) => (flipped ? 7 - p.x : p.x) + 0.5
+  const cy = (p: Position) => (flipped ? 7 - p.y : p.y) + 0.5
+  // Head and shaft are sized against a square, so a one-square arrow still reads.
+  const head = 0.4
+  const headHalf = 0.31
+
+  let shape = null
+  if (arrow) {
+    const x1 = cx(arrow.from)
+    const y1 = cy(arrow.from)
+    const x2 = cx(arrow.to)
+    const y2 = cy(arrow.to)
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const len = Math.hypot(dx, dy) || 1
+    const ux = dx / len
+    const uy = dy / len
+    const tipX = x2 - ux * 0.04
+    const tipY = y2 - uy * 0.04
+    const baseX = tipX - ux * head
+    const baseY = tipY - uy * head
+    shape = (
+      <>
+        <line
+          x1={x1 + ux * 0.18}
+          y1={y1 + uy * 0.18}
+          x2={baseX}
+          y2={baseY}
+        />
+        <polygon
+          points={`${tipX},${tipY} ${baseX - uy * headHalf},${
+            baseY + ux * headHalf
+          } ${baseX + uy * headHalf},${baseY - ux * headHalf}`}
+        />
+      </>
+    )
+  }
+
+  return (
+    <svg
+      className="board-2d-notes"
+      viewBox="0 0 8 8"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {mark && (
+        <rect
+          className="board-2d-note-mark"
+          x={cx(mark) - 0.5}
+          y={cy(mark) - 0.5}
+          width={1}
+          height={1}
+        />
+      )}
+      {shape}
+    </svg>
+  )
 }
 
 export const Board2D: FC<{
@@ -83,6 +156,8 @@ export const Board2D: FC<{
   onEngineMoveConsumed?: () => void
   showMoveIndicators?: boolean
   readOnly?: boolean
+  /** Read-only board was clicked: used to leave a browsed position. */
+  onReadOnlyPointerDown?: () => void
   playBothSides?: boolean
   validateMove?: (move: Move) => boolean
   highlightMove?: { from: Position; to: Position } | null
@@ -110,6 +185,7 @@ export const Board2D: FC<{
   onEngineMoveConsumed,
   showMoveIndicators = true,
   readOnly = false,
+  onReadOnlyPointerDown,
   playBothSides = false,
   validateMove,
   highlightMove,
@@ -138,14 +214,26 @@ export const Board2D: FC<{
 
   const boardRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragSession | null>(null)
+  const noteRef = useRef<NoteSession | null>(null)
   const frameRef = useRef(0)
   const ghostRef = useRef<HTMLImageElement | null>(null)
+  /** Where a dragged piece was released, so its slide can start from there. */
+  const dropRef = useRef<{
+    to: string
+    dx: number
+    dy: number
+    at: number
+  } | null>(null)
   /** Set once per drag: mounting a ghost is the only render a drag is allowed. */
   const [ghost, setGhost] = useState<{
     type: PieceType
     color: Color
     size: number
   } | null>(null)
+
+  /** Right-button annotations drawn over the squares. */
+  const [arrow, setArrow] = useState<{ from: Position; to: Position } | null>(null)
+  const [mark, setMark] = useState<Position | null>(null)
 
   /**
    * Slide-in of the piece that just landed. `lastMove` only changes identity
@@ -170,6 +258,17 @@ export const Board2D: FC<{
     slideSourceRef.current = lastMove
     // First observation is the board as loaded, not a move to animate.
     if (previous === undefined || !lastMove || previous === lastMove) return
+    const to = positionKey(lastMove.to)
+    // Annotations belong to the position you drew them on.
+    setArrow(null)
+    setMark(null)
+    const dropped = dropRef.current
+    dropRef.current = null
+    if (dropped && dropped.to === to && performance.now() - dropped.at < 1500) {
+      if (!dropped.dx && !dropped.dy) return
+      setSlide({ to, dx: dropped.dx, dy: dropped.dy })
+      return
+    }
     const dx = flipped
       ? lastMove.to.x - lastMove.from.x
       : lastMove.from.x - lastMove.to.x
@@ -177,7 +276,7 @@ export const Board2D: FC<{
       ? lastMove.to.y - lastMove.from.y
       : lastMove.from.y - lastMove.to.y
     if (!dx && !dy) return
-    setSlide({ to: positionKey(lastMove.to), dx, dy })
+    setSlide({ to, dx, dy })
   }, [flipped, lastMove])
 
   /** Ghost follows the finger through the compositor, not through React. */
@@ -186,7 +285,7 @@ export const Board2D: FC<{
       const el = ghostRef.current
       if (!el) return
       const yaw = pieceYaw ? ` rotate(${pieceYaw}rad)` : ''
-      el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -55%)${yaw}`
+      el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)${yaw}`
     },
     [pieceYaw],
   )
@@ -254,9 +353,77 @@ export const Board2D: FC<{
     [],
   )
 
+  /**
+   * Right-button annotations: drag between squares for an arrow, click one
+   * square to toggle a red mark. Cleared by the next move or Escape.
+   */
+  const onNotePointerDown = (
+    e: ReactPointerEvent<HTMLButtonElement>,
+    from: Position,
+  ) => {
+    e.preventDefault()
+    const rect = boardRef.current?.getBoundingClientRect()
+    if (!rect) return
+    noteRef.current = { pointerId: e.pointerId, from, rect }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Safari can drop the pointer between down and capture.
+    }
+  }
+
+  const onNotePointerUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const note = noteRef.current
+    if (!note || note.pointerId !== e.pointerId) return
+    noteRef.current = null
+    const from = note.from
+    const to = squareFromRect(note.rect, e.clientX, e.clientY)
+    if (!to) {
+      // Released off the board: wipe the annotations.
+      setArrow(null)
+      setMark(null)
+      return
+    }
+    if (to.x === from.x && to.y === from.y) {
+      setMark((current) =>
+        current && current.x === from.x && current.y === from.y ? null : from,
+      )
+      return
+    }
+    setArrow((current) =>
+      current &&
+      current.from.x === from.x &&
+      current.from.y === from.y &&
+      current.to.x === to.x &&
+      current.to.y === to.y
+        ? null
+        : { from, to },
+    )
+  }
+
+  const clearNotes = useCallback(() => {
+    setArrow(null)
+    setMark(null)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') clearNotes()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [clearNotes])
+
   const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>, tile: Tile) => {
+    if (e.button === 2) {
+      onNotePointerDown(e, tile.position)
+      return
+    }
     if (e.button !== 0) return
-    if (readOnly) return
+    if (readOnly) {
+      onReadOnlyPointerDown?.()
+      return
+    }
     // A second finger landing mid-drag must not restart it. A different
     // pointer id means the old one is gone, so clear the stale session.
     if (dragRef.current) {
@@ -294,6 +461,7 @@ export const Board2D: FC<{
   }
 
   const onPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (noteRef.current?.pointerId === e.pointerId) return
     const session = dragRef.current
     if (!session || session.pointerId !== e.pointerId) return
 
@@ -327,22 +495,55 @@ export const Board2D: FC<{
   }
 
   const onPointerUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (noteRef.current?.pointerId === e.pointerId) {
+      onNotePointerUp(e)
+      return
+    }
     const session = dragRef.current
     if (!session || session.pointerId !== e.pointerId) return
     endSession()
+
+    // Some browsers report 0,0 on a captured pointerup; the tracked position
+    // is then the only honest answer for where the piece was let go.
+    const upX = e.clientX || session.x
+    const upY = e.clientY || session.y
 
     if (!session.moved) {
       play.releaseDrag()
       if (session.reclick) play.clearSelection()
       return
     }
-    const sq = squareFromRect(session.rect, e.clientX, e.clientY)
-    play.endDrag(
-      sq ? { x: flipped ? 7 - sq.x : sq.x, y: flipped ? 7 - sq.y : sq.y } : null,
-    )
+    const sq = squareFromRect(session.rect, upX, upY)
+    if (sq) {
+      const size = session.rect.width / 8
+      const target = { x: flipped ? 7 - sq.x : sq.x, y: flipped ? 7 - sq.y : sq.y }
+      const immediate =
+        play.turn === sideToMove &&
+        moves.some(
+          (m) => m.newPosition.x === target.x && m.newPosition.y === target.y,
+        )
+      if (immediate) {
+        // The dropped piece is already under the cursor, so the slide has to
+        // start there instead of snapping back to the piece's old square.
+        dropRef.current = {
+          to: positionKey(target),
+          // In squares; the slide converts to board units.
+          dx: (upX - (session.rect.left + (sq.x + 0.5) * size)) / size,
+          dy: (upY - (session.rect.top + (sq.y + 0.5) * size)) / size,
+          at: performance.now(),
+        }
+      }
+      play.endDrag(target)
+      return
+    }
+    play.endDrag(null)
   }
 
   const onPointerCancel = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (noteRef.current?.pointerId === e.pointerId) {
+      noteRef.current = null
+      return
+    }
     const session = dragRef.current
     if (!session || session.pointerId !== e.pointerId) return
     endSession()
@@ -530,6 +731,7 @@ export const Board2D: FC<{
               )
             }),
           )}
+          <BoardNotes arrow={arrow} mark={mark} flipped={flipped} />
         </div>
       </div>
       {ghost && (

@@ -368,6 +368,7 @@ body,
      box; larger steps grow past the stage and the wrap scrolls. The 2rem
      reserve leaves room for the eval bar beside the board. */
   --board-fit: min(calc(100cqw - 2rem), 100cqh);
+  position: relative;
   width: calc(var(--board-fit) * var(--board-scale, 1));
   flex-shrink: 0;
   aspect-ratio: 1;
@@ -468,13 +469,37 @@ body,
   left: 0;
   z-index: 70;
   /* Position comes from translate3d written straight to the node, so a drag
-     never has to re-render the board. */
-  transform: translate(-50%, -55%);
+     never has to re-render the board. The piece is centred on the pointer so
+     the square it covers is the square it will land on. */
+  transform: translate(-50%, -50%);
   will-change: transform;
   object-fit: contain;
   pointer-events: none;
   filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.35));
   cursor: grabbing;
+}
+
+/* Right-click annotations, above pieces and legal-move marks. */
+.board-2d-notes {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.board-2d-notes line {
+  stroke: rgba(24, 133, 32, 0.8);
+  stroke-width: 0.13;
+  stroke-linecap: round;
+}
+
+.board-2d-notes polygon {
+  fill: rgba(24, 133, 32, 0.8);
+}
+
+.board-2d-note-mark {
+  fill: rgba(206, 30, 30, 0.62);
 }
 
 .board-2d-coord {
