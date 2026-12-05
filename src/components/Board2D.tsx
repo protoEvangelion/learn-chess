@@ -59,6 +59,8 @@ type NoteSession = {
   pointerId: number
   from: Position
   rect: DOMRect
+  /** Last square the pointer was over, so the preview redraws per square. */
+  hoverKey: string | null
 }
 
 function squareFromRect(rect: DOMRect, clientX: number, clientY: number): Position | null {
@@ -73,23 +75,23 @@ function squareFromRect(rect: DOMRect, clientX: number, clientY: number): Positi
 
 /** Right-click annotations. Drawn in board units (0-8) so they scale with the board. */
 const BoardNotes: FC<{
-  arrow: { from: Position; to: Position } | null
-  mark: Position | null
+  arrows: Array<{ from: Position; to: Position }>
+  marks: Position[]
+  preview: { from: Position; to: Position } | null
   flipped: boolean
-}> = ({ arrow, mark, flipped }) => {
-  if (!arrow && !mark) return null
+}> = ({ arrows, marks, preview, flipped }) => {
+  if (!arrows.length && !marks.length && !preview) return null
   const cx = (p: Position) => (flipped ? 7 - p.x : p.x) + 0.5
   const cy = (p: Position) => (flipped ? 7 - p.y : p.y) + 0.5
   // Head and shaft are sized against a square, so a one-square arrow still reads.
   const head = 0.4
   const headHalf = 0.31
 
-  let shape = null
-  if (arrow) {
-    const x1 = cx(arrow.from)
-    const y1 = cy(arrow.from)
-    const x2 = cx(arrow.to)
-    const y2 = cy(arrow.to)
+  const arrowShape = (from: Position, to: Position, key: string) => {
+    const x1 = cx(from)
+    const y1 = cy(from)
+    const x2 = cx(to)
+    const y2 = cy(to)
     const dx = x2 - x1
     const dy = y2 - y1
     const len = Math.hypot(dx, dy) || 1
@@ -99,8 +101,8 @@ const BoardNotes: FC<{
     const tipY = y2 - uy * 0.04
     const baseX = tipX - ux * head
     const baseY = tipY - uy * head
-    shape = (
-      <>
+    return (
+      <g key={key}>
         <line
           x1={x1 + ux * 0.18}
           y1={y1 + uy * 0.18}
@@ -112,7 +114,7 @@ const BoardNotes: FC<{
             baseY + ux * headHalf
           } ${baseX + uy * headHalf},${baseY - ux * headHalf}`}
         />
-      </>
+      </g>
     )
   }
 
@@ -123,16 +125,24 @@ const BoardNotes: FC<{
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      {mark && (
+      {marks.map((mark) => (
         <rect
+          key={`m-${mark.x}-${mark.y}`}
           className="board-2d-note-mark"
           x={cx(mark) - 0.5}
           y={cy(mark) - 0.5}
           width={1}
           height={1}
         />
+      ))}
+      {arrows.map((arrow) =>
+        arrowShape(arrow.from, arrow.to, `a-${arrow.from.x}-${arrow.from.y}-${arrow.to.x}-${arrow.to.y}`),
       )}
-      {shape}
+      {preview ? (
+        <g className="is-preview">
+          {arrowShape(preview.from, preview.to, 'preview')}
+        </g>
+      ) : null}
     </svg>
   )
 }
@@ -232,8 +242,17 @@ export const Board2D: FC<{
   } | null>(null)
 
   /** Right-button annotations drawn over the squares. */
-  const [arrow, setArrow] = useState<{ from: Position; to: Position } | null>(null)
-  const [mark, setMark] = useState<Position | null>(null)
+  const [arrows, setArrows] = useState<Array<{ from: Position; to: Position }>>(
+    [],
+  )
+  const [marks, setMarks] = useState<Position[]>([])
+  /** Arrow that follows the pointer before the right button is released. */
+  const [notePreview, setNotePreview] = useState<{
+    from: Position
+    to: Position
+  } | null>(null)
+  /** Square under the cursor: the one a drop would land on. */
+  const [hoverSquare, setHoverSquare] = useState<string | null>(null)
 
   /**
    * Slide-in of the piece that just landed. `lastMove` only changes identity
@@ -260,8 +279,9 @@ export const Board2D: FC<{
     if (previous === undefined || !lastMove || previous === lastMove) return
     const to = positionKey(lastMove.to)
     // Annotations belong to the position you drew them on.
-    setArrow(null)
-    setMark(null)
+    setArrows([])
+    setMarks([])
+    setNotePreview(null)
     const dropped = dropRef.current
     dropRef.current = null
     if (dropped && dropped.to === to && performance.now() - dropped.at < 1500) {
@@ -312,6 +332,8 @@ export const Board2D: FC<{
     const key = dest ? positionKey(dest) : null
     if (key === session.hoverKey) return
     session.hoverKey = key
+    // Same square the drop reads on release, so the ring is the landing square.
+    setHoverSquare(key)
     const preview = key ? (movePreviewsRef.current?.get(key) ?? null) : null
     if (!preview) {
       handlePreviewHoverRef.current(null, 0, 0, null)
@@ -355,7 +377,9 @@ export const Board2D: FC<{
 
   /**
    * Right-button annotations: drag between squares for an arrow, click one
-   * square to toggle a red mark. Cleared by the next move or Escape.
+   * square to toggle a red mark. Several of each can be up at once; the arrow
+   * follows the pointer while you drag. Cleared by a move, Escape, or a
+   * right-click released off the board.
    */
   const onNotePointerDown = (
     e: ReactPointerEvent<HTMLButtonElement>,
@@ -364,7 +388,13 @@ export const Board2D: FC<{
     e.preventDefault()
     const rect = boardRef.current?.getBoundingClientRect()
     if (!rect) return
-    noteRef.current = { pointerId: e.pointerId, from, rect }
+    noteRef.current = {
+      pointerId: e.pointerId,
+      from,
+      rect,
+      hoverKey: positionKey(from),
+    }
+    setNotePreview(null)
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
@@ -372,38 +402,64 @@ export const Board2D: FC<{
     }
   }
 
+  /** Live arrow while the right button is down; redraws only per square. */
+  const updateNotePreview = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const note = noteRef.current
+    if (!note) return
+    const sq = squareFromRect(note.rect, e.clientX, e.clientY)
+    const key = sq ? positionKey(sq) : null
+    if (key === note.hoverKey) return
+    note.hoverKey = key
+    const same =
+      !sq || (sq.x === note.from.x && sq.y === note.from.y)
+    setNotePreview(same ? null : { from: note.from, to: sq })
+  }
+
   const onNotePointerUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
     const note = noteRef.current
     if (!note || note.pointerId !== e.pointerId) return
     noteRef.current = null
+    setNotePreview(null)
     const from = note.from
     const to = squareFromRect(note.rect, e.clientX, e.clientY)
     if (!to) {
       // Released off the board: wipe the annotations.
-      setArrow(null)
-      setMark(null)
+      setArrows([])
+      setMarks([])
       return
     }
     if (to.x === from.x && to.y === from.y) {
-      setMark((current) =>
-        current && current.x === from.x && current.y === from.y ? null : from,
-      )
+      toggleMark(from)
       return
     }
-    setArrow((current) =>
-      current &&
-      current.from.x === from.x &&
-      current.from.y === from.y &&
-      current.to.x === to.x &&
-      current.to.y === to.y
-        ? null
-        : { from, to },
+    toggleArrow(from, to)
+  }
+
+  const toggleMark = (square: Position) => {
+    const key = positionKey(square)
+    setMarks((current) =>
+      current.some((item) => positionKey(item) === key)
+        ? current.filter((item) => positionKey(item) !== key)
+        : [...current, square],
+    )
+  }
+
+  const toggleArrow = (from: Position, to: Position) => {
+    const same = (a: Position, b: Position) =>
+      a.x === b.x && a.y === b.y
+    setArrows((current) =>
+      current.some((item) => same(item.from, from) && same(item.to, to))
+        ? current.filter(
+            (item) => !(same(item.from, from) && same(item.to, to)),
+          )
+        : [...current, { from, to }],
     )
   }
 
   const clearNotes = useCallback(() => {
-    setArrow(null)
-    setMark(null)
+    setArrows([])
+    setMarks([])
+    setNotePreview(null)
   }, [])
 
   useEffect(() => {
@@ -461,7 +517,10 @@ export const Board2D: FC<{
   }
 
   const onPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (noteRef.current?.pointerId === e.pointerId) return
+    if (noteRef.current?.pointerId === e.pointerId) {
+      updateNotePreview(e)
+      return
+    }
     const session = dragRef.current
     if (!session || session.pointerId !== e.pointerId) return
 
@@ -551,7 +610,15 @@ export const Board2D: FC<{
   }
 
   return (
-    <div className="board-2d-wrap">
+    <div
+      className="board-2d-wrap"
+      // Right-clicking anywhere but a square (eval bar, padding) drops the
+      // annotations, the way Chess.com does. Also kills the native menu.
+      onContextMenu={(e) => {
+        e.preventDefault()
+        if (!(e.target as HTMLElement).closest('.board-2d-sq')) clearNotes()
+      }}
+    >
       <div className="board-2d-figure">
         <EvalBar2D
           whitePercent={evalWhitePercent}
@@ -569,8 +636,7 @@ export const Board2D: FC<{
               : 'Chess board, White at the bottom'
           }
           // Long-press on a piece must not open the iOS share sheet.
-          onContextMenu={(e) => e.preventDefault()}
-        >
+          onContextMenu={(e) => e.preventDefault()}        >
           {board.map((row) =>
             row.map((tile) => {
               const { x, y } = tile.position
@@ -618,6 +684,7 @@ export const Board2D: FC<{
                 !!piece && !!selected && selected.getId() === piece.getId()
               const key = positionKey(tile.position)
               const sliding = slide?.to === key
+              const isHover = hoverSquare === key
 
               return (
                 <button
@@ -651,6 +718,8 @@ export const Board2D: FC<{
                   onPointerEnter={(e) => {
                     // Touch has no hover: the tap already selected the piece.
                     if (e.pointerType !== 'mouse') return
+                    // The square under the cursor is where the piece would land.
+                    setHoverSquare(key)
                     if (dragRef.current?.moved || !canMoveHere || !preview) return
                     play.handlePreviewHover(
                       preview,
@@ -660,7 +729,9 @@ export const Board2D: FC<{
                     )
                   }}
                   onPointerLeave={() => {
+                    // A captured drag keeps every other square's leave silent.
                     if (dragRef.current?.moved) return
+                    setHoverSquare((current) => (current === key ? null : current))
                     play.handlePreviewHover(null, 0, 0, null)
                   }}
                 >
@@ -671,6 +742,7 @@ export const Board2D: FC<{
                     />
                   )}
                   {isSelected && !isWrong && <span className="board-2d-sel" />}
+                  {isHover && <span className="board-2d-hover" />}
                   {isWrong && <span className="board-2d-wash board-2d-wrong" />}
                   {isPremove && !isWrong && (
                     <span className="board-2d-wash board-2d-premove" />
@@ -731,7 +803,12 @@ export const Board2D: FC<{
               )
             }),
           )}
-          <BoardNotes arrow={arrow} mark={mark} flipped={flipped} />
+          <BoardNotes
+            arrows={arrows}
+            marks={marks}
+            preview={notePreview}
+            flipped={flipped}
+          />
         </div>
       </div>
       {ghost && (

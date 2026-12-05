@@ -498,6 +498,15 @@ body,
   fill: rgba(24, 133, 32, 0.8);
 }
 
+/* The arrow being dragged is drawn lighter so it cannot be mistaken for done. */
+.board-2d-notes .is-preview line {
+  stroke: rgba(24, 133, 32, 0.5);
+}
+
+.board-2d-notes .is-preview polygon {
+  fill: rgba(24, 133, 32, 0.5);
+}
+
 .board-2d-note-mark {
   fill: rgba(206, 30, 30, 0.62);
 }
@@ -525,6 +534,7 @@ body,
 .board-2d-dot,
 .board-2d-ring,
 .board-2d-sel,
+.board-2d-hover,
 .board-2d-wash,
 .board-2d-check,
 .board-2d-tip,
@@ -557,6 +567,13 @@ body,
   inset: 0;
   z-index: 1;
   background: rgba(255, 255, 51, 0.5);
+}
+
+/* Square under the cursor — the square a drop would land on. */
+.board-2d-hover {
+  inset: 0;
+  z-index: 2;
+  box-shadow: inset 0 0 0 0.65cqw rgba(255, 255, 255, 0.6);
 }
 
 .board-2d-wash {
