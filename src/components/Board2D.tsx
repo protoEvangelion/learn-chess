@@ -251,8 +251,6 @@ export const Board2D: FC<{
     from: Position
     to: Position
   } | null>(null)
-  /** Square under the cursor: the one a drop would land on. */
-  const [hoverSquare, setHoverSquare] = useState<string | null>(null)
 
   /**
    * Slide-in of the piece that just landed. `lastMove` only changes identity
@@ -323,7 +321,29 @@ export const Board2D: FC<{
       } as CSSProperties)
     : undefined
 
-  /** Hover work is square-granular: crossing into a new square, not every move event. */
+  /**
+   * Landing-square ring, written straight to the node. Going through React
+   * state meant the ring could be a frame (or three, under load) behind the
+   * pointer, and a stale ring made the drop look like it landed elsewhere.
+   */
+  const hoverRingRef = useRef<HTMLSpanElement | null>(null)
+  const hoverAtRef = useRef<{ col: number; row: number } | null>(null)
+  const paintHoverRing = useCallback((sq: Position | null) => {
+    const el = hoverRingRef.current
+    if (!el) return
+    if (!sq) {
+      if (hoverAtRef.current) el.style.opacity = '0'
+      hoverAtRef.current = null
+      return
+    }
+    const last = hoverAtRef.current
+    if (last && last.col === sq.x && last.row === sq.y) return
+    hoverAtRef.current = { col: sq.x, row: sq.y }
+    el.style.opacity = '1'
+    el.style.transform = `translate(${sq.x * 100}%, ${sq.y * 100}%)`
+  }, [])
+
+  /** Tooltip + after-move rings: square-granular, and never on the drop path. */
   const updateHover = useCallback((session: DragSession) => {
     const sq = squareFromRect(session.rect, session.x, session.y)
     const dest = sq
@@ -332,8 +352,6 @@ export const Board2D: FC<{
     const key = dest ? positionKey(dest) : null
     if (key === session.hoverKey) return
     session.hoverKey = key
-    // Same square the drop reads on release, so the ring is the landing square.
-    setHoverSquare(key)
     const preview = key ? (movePreviewsRef.current?.get(key) ?? null) : null
     if (!preview) {
       handlePreviewHoverRef.current(null, 0, 0, null)
@@ -354,10 +372,9 @@ export const Board2D: FC<{
       frameRef.current = 0
       const session = dragRef.current
       if (!session?.moved) return
-      placeGhost(session.x, session.y)
       updateHover(session)
     })
-  }, [placeGhost, updateHover])
+  }, [updateHover])
 
   const endSession = useCallback(() => {
     dragRef.current = null
@@ -367,8 +384,8 @@ export const Board2D: FC<{
     }
     setGhost(null)
     // The landing-square ring belongs to the gesture, not to the cursor.
-    setHoverSquare(null)
-  }, [])
+    paintHoverRing(null)
+  }, [paintHoverRing])
 
   useEffect(
     () => () => {
@@ -532,15 +549,6 @@ export const Board2D: FC<{
     session.y = e.clientY
 
     if (!session.moved) {
-      if (e.pointerType === 'mouse') {
-        // Coalesced mouse moves are the smoothest source for a pointer trail.
-        const events = e.nativeEvent.getCoalescedEvents?.() ?? []
-        const last = events[events.length - 1]
-        if (last) {
-          session.x = last.clientX
-          session.y = last.clientY
-        }
-      }
       const slop =
         session.pointerType === 'mouse' ? DRAG_SLOP_MOUSE : DRAG_SLOP_TOUCH
       if (Math.hypot(session.x - session.startX, session.y - session.startY) <= slop) {
@@ -554,6 +562,11 @@ export const Board2D: FC<{
       })
     }
 
+    // The piece and the ring land on the same square as the drop, so both are
+    // written immediately instead of waiting for a frame. Only the tooltip and
+    // the after-move rings are throttled.
+    placeGhost(session.x, session.y)
+    paintHoverRing(squareFromRect(session.rect, session.x, session.y))
     scheduleFrame()
   }
 
@@ -566,10 +579,13 @@ export const Board2D: FC<{
     if (!session || session.pointerId !== e.pointerId) return
     endSession()
 
-    // Some browsers report 0,0 on a captured pointerup; the tracked position
-    // is then the only honest answer for where the piece was let go.
-    const upX = e.clientX || session.x
-    const upY = e.clientY || session.y
+    // Drop where the piece was last drawn, not at the raw release point. A
+    // pointerup can carry a position a frame (or a whole square, on a flick)
+    // ahead of the ghost the player was aiming, and guessing with it is what
+    // made drops land next to the highlighted square. `session.x/y` is exactly
+    // what `placeGhost`/`paintHoverRing` used, so the drop matches the picture.
+    const upX = session.moved ? session.x : e.clientX
+    const upY = session.moved ? session.y : e.clientY
 
     if (!session.moved) {
       play.releaseDrag()
@@ -688,7 +704,6 @@ export const Board2D: FC<{
                 !!piece && !!selected && selected.getId() === piece.getId()
               const key = positionKey(tile.position)
               const sliding = slide?.to === key
-              const isHover = hoverSquare === key
 
               return (
                 <button
@@ -743,7 +758,6 @@ export const Board2D: FC<{
                     />
                   )}
                   {isSelected && !isWrong && <span className="board-2d-sel" />}
-                  {isHover && <span className="board-2d-hover" />}
                   {isWrong && <span className="board-2d-wash board-2d-wrong" />}
                   {isPremove && !isWrong && (
                     <span className="board-2d-wash board-2d-premove" />
@@ -804,6 +818,7 @@ export const Board2D: FC<{
               )
             }),
           )}
+          <span ref={hoverRingRef} className="board-2d-hover" aria-hidden="true" />
           <BoardNotes
             arrows={arrows}
             marks={marks}
