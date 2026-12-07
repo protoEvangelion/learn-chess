@@ -579,9 +579,6 @@ export const Board2D: FC<{
     if (!session || session.pointerId !== e.pointerId) return
     endSession()
 
-    // The release point is the truth: a fast flick can land the pointerup two
-    // squares away with no pointermove processed in between, and reading the
-    // tracked point then put the piece straight back where it started.
     const upX = e.clientX || session.x
     const upY = e.clientY || session.y
 
@@ -596,30 +593,50 @@ export const Board2D: FC<{
       if (session.reclick) play.clearSelection()
       return
     }
-    const sq = squareFromRect(session.rect, upX, upY)
-    if (sq) {
-      const size = session.rect.width / 8
-      const target = { x: flipped ? 7 - sq.x : sq.x, y: flipped ? 7 - sq.y : sq.y }
-      const immediate =
-        play.turn === sideToMove &&
-        moves.some(
-          (m) => m.newPosition.x === target.x && m.newPosition.y === target.y,
-        )
-      if (immediate) {
-        // The dropped piece is already under the cursor, so the slide has to
-        // start there instead of snapping back to the piece's old square.
-        dropRef.current = {
-          to: positionKey(target),
-          // In squares; the slide converts to board units.
-          dx: (upX - (session.rect.left + (sq.x + 0.5) * size)) / size,
-          dy: (upY - (session.rect.top + (sq.y + 0.5) * size)) / size,
-          at: performance.now(),
-        }
-      }
-      play.endDrag(target)
+
+    // Two candidates for where the piece goes, and a legal one wins over a
+    // nearer-but-useless one. A fast flick routinely releases past the target
+    // (off the board, or one square over) while the piece the player was
+    // aiming is still drawn on the square they meant: both points are real
+    // evidence, so honour whichever actually is a move.
+    const candidates = [
+      { clientX: upX, clientY: upY, sq: squareFromRect(session.rect, upX, upY) },
+      {
+        clientX: session.x,
+        clientY: session.y,
+        sq: squareFromRect(session.rect, session.x, session.y),
+      },
+    ].filter((c) => c.sq)
+    const legal = (sq: Position | null) =>
+      !!sq &&
+      moves.some((m) => m.newPosition.x === sq.x && m.newPosition.y === sq.y)
+    const chosen =
+      candidates.find((c) => legal(c.sq)) ?? candidates[0] ?? null
+
+    if (!chosen?.sq) {
+      play.endDrag(null)
       return
     }
-    play.endDrag(null)
+    const { sq } = chosen
+    const size = session.rect.width / 8
+    const target = { x: flipped ? 7 - sq.x : sq.x, y: flipped ? 7 - sq.y : sq.y }
+    const immediate =
+      play.turn === sideToMove &&
+      moves.some(
+        (m) => m.newPosition.x === target.x && m.newPosition.y === target.y,
+      )
+    if (immediate) {
+      // The dropped piece is already under the cursor, so the slide has to
+      // start there instead of snapping back to the piece's old square.
+      dropRef.current = {
+        to: positionKey(target),
+        // In squares; the slide converts to board units.
+        dx: (chosen.clientX - (session.rect.left + (sq.x + 0.5) * size)) / size,
+        dy: (chosen.clientY - (session.rect.top + (sq.y + 0.5) * size)) / size,
+        at: performance.now(),
+      }
+    }
+    play.endDrag(target)
   }
 
   const onPointerCancel = (e: ReactPointerEvent<HTMLButtonElement>) => {
