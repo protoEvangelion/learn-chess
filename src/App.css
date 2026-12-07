@@ -1803,6 +1803,16 @@ body.is-review-coach-resizing canvas {
   color: #f87171;
 }
 
+/* Progress line while review grading runs behind an open report. */
+.analysis-status.is-busy {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
 .analysis-import {
   display: flex;
   flex-direction: column;

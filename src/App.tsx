@@ -39,7 +39,7 @@ import { Hammer, Joystick, Maximize2, Minimize2 } from 'lucide-react'
 import { Border } from '@models/Border'
 import { BoardSurface, preloadBoard } from '@models/BoardSurface'
 import { EvalPillar } from '@models/EvalPillar'
-import { advantageFromBest } from '@/lib/advantage'
+import { advantageFromBest, advantageFromPawns } from '@/lib/advantage'
 import { RoomScene, preloadRoom } from '@models/RoomScene'
 import { preloadPieceSet } from '@models/PieceModel'
 import { useGameState, type HistoryItem } from '@/state/game'
@@ -740,7 +740,20 @@ export default function App() {
   const clampedOptionIndex =
     lines.length === 0 ? 0 : Math.min(moveOptionIndex, lines.length - 1)
   const best = lines[clampedOptionIndex] ?? null
-  const advantage = useMemo(() => advantageFromBest(best), [best])
+  // Review scrubbing has no live search (the engine is busy grading the game),
+  // so the bar reads the eval the grading pass already stored for that ply.
+  // Clicks on the move list therefore move the bar instantly.
+  const reviewAdvantage = useMemo(() => {
+    if (!reviewImport || !analysisReport) return null
+    if (scrubIndex <= 0) return advantageFromPawns(0, '+0.00')
+    const ply = analysisReport.plies[scrubIndex - 1]
+    if (!ply || ply.evalPawns == null) return null
+    return advantageFromPawns(ply.evalPawns, ply.playedEval ?? null)
+  }, [analysisReport, reviewImport, scrubIndex])
+  const advantage = useMemo(
+    () => reviewAdvantage ?? advantageFromBest(best),
+    [best, reviewAdvantage],
+  )
   // Two-player auto flip: turn the whole view to whoever is to move. The
   // "pieces" variant keeps the view still and turns the piece models instead.
   const autoFlipBoardSeat: Color | null =
@@ -2503,12 +2516,17 @@ export default function App() {
 
       setImportStatus(null)
       setImportDraft('')
-      await reviewGame({
+      // Kick the review off without waiting for it: the modal closes and the
+      // board is already scrubbable while the engine grades plies behind a
+      // progress line in My Games.
+      void reviewGame({
         playerColor: imported.playerColor,
         fen: imported.finalFen,
         whiteName: imported.whiteName,
         blackName: imported.blackName,
         session: imported,
+      }).catch((err: unknown) => {
+        setReviewError(err instanceof Error ? err.message : 'Review failed')
       })
     } catch (err) {
       setImportStatus(null)

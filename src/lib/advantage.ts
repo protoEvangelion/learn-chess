@@ -7,6 +7,37 @@ export type AdvantageView = {
   whitePercent: number
 }
 
+/**
+ * Bar fill + label from a White-pov pawn eval.
+ *
+ * Review plies already carry that number from the grading pass, so scrubbing
+ * the move list can move the bar without another engine search. Full-pawn
+ * evals are clamped to ±5 on the bar, so a winning position cannot pin it.
+ */
+export function advantageFromPawns(
+  pawns: number,
+  label?: string | null,
+): AdvantageView {
+  if (!Number.isFinite(pawns)) return { label: 'Even', detail: '+0.00', whitePercent: 50 }
+  const detail =
+    label && label.trim().length > 0
+      ? label
+      : `${pawns >= 0 ? '+' : '-'}${Math.abs(pawns).toFixed(2)}`
+  if (detail === '#') {
+    return { label: pawns >= 0 ? 'White' : 'Black', detail, whitePercent: pawns >= 0 ? 96 : 4 }
+  }
+  const clamped = Math.max(-5, Math.min(5, pawns))
+  const whitePercent = 50 + (clamped / 5) * 45
+  if (Math.abs(pawns) < 0.15) {
+    return { label: 'Even', detail, whitePercent: 50 }
+  }
+  return {
+    label: pawns > 0 ? 'White' : 'Black',
+    detail,
+    whitePercent,
+  }
+}
+
 /** Convert White-relative Stockfish score into a display + bar fill. */
 export function advantageFromBest(best: BestMoveResult | null): AdvantageView | null {
   if (!best) return null

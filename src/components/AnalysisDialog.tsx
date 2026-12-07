@@ -1207,7 +1207,10 @@ export const AnalysisDialog: FC<Props> = ({
           ) : null}
 
           {analyzing && tab === 'games' && (
-            <p className="analysis-status">{analyzeProgress ?? 'Analyzing…'}</p>
+            <p className="analysis-status is-busy">
+              <span className="import-spinner" aria-hidden />
+              {analyzeProgress ?? 'Analyzing…'}
+            </p>
           )}
 
           {!analyzing && analyzeError && tab === 'games' && (
@@ -1498,7 +1501,7 @@ export const AnalysisDialog: FC<Props> = ({
                 {importBusy ? (
                   <>
                     <span className="import-spinner" aria-hidden />
-                    {analyzing ? 'Analyzing…' : 'Importing…'}
+                    Importing…
                   </>
                 ) : importDraft.trim() ? (
                   'Import & review'

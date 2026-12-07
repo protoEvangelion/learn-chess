@@ -4,18 +4,18 @@ import { loadMuted, loadVolume, MUTE_KEY, VOLUME_KEY } from '@/lib/themes'
 export type SfxId = 'move' | 'capture' | 'check' | 'gameOver'
 
 const sources: Record<SfxId, string> = {
-  move: '/sfx/move.wav?v=2',
-  capture: '/sfx/capture.wav?v=2',
-  check: '/sfx/check.wav?v=2',
-  gameOver: '/sfx/gameOver.wav?v=2',
+  move: '/sfx/move.wav?v=3',
+  capture: '/sfx/capture.wav?v=3',
+  check: '/sfx/check.wav?v=3',
+  gameOver: '/sfx/gameOver.wav?v=3',
 }
 
-/** Relative levels — keep board feedback soft like chess.com. */
+/** Relative levels — short pops need more headroom than the old wood taps. */
 const gain: Record<SfxId, number> = {
-  move: 0.55,
-  capture: 0.65,
-  check: 0.6,
-  gameOver: 0.5,
+  move: 0.6,
+  capture: 0.7,
+  check: 0.65,
+  gameOver: 0.45,
 }
 
 let muted = loadMuted()
@@ -58,6 +58,9 @@ export function playSfx(id: SfxId) {
   if (muted) return
   const h = getHowl(id)
   h.volume(mixVolume(id))
+  // Tiny pitch jitter on the piece sounds: identical repeats sound robotic,
+  // chess.com varies every knock slightly.
+  if (id === 'move' || id === 'capture') h.rate(0.97 + Math.random() * 0.06)
   h.play()
 }
 
