@@ -579,15 +579,19 @@ export const Board2D: FC<{
     if (!session || session.pointerId !== e.pointerId) return
     endSession()
 
-    // Drop where the piece was last drawn, not at the raw release point. A
-    // pointerup can carry a position a frame (or a whole square, on a flick)
-    // ahead of the ghost the player was aiming, and guessing with it is what
-    // made drops land next to the highlighted square. `session.x/y` is exactly
-    // what `placeGhost`/`paintHoverRing` used, so the drop matches the picture.
-    const upX = session.moved ? session.x : e.clientX
-    const upY = session.moved ? session.y : e.clientY
+    // The release point is the truth: a fast flick can land the pointerup two
+    // squares away with no pointermove processed in between, and reading the
+    // tracked point then put the piece straight back where it started.
+    const upX = e.clientX || session.x
+    const upY = e.clientY || session.y
 
-    if (!session.moved) {
+    const slop =
+      session.pointerType === 'mouse' ? DRAG_SLOP_MOUSE : DRAG_SLOP_TOUCH
+    const dragged =
+      session.moved ||
+      Math.hypot(upX - session.startX, upY - session.startY) > slop
+
+    if (!dragged) {
       play.releaseDrag()
       if (session.reclick) play.clearSelection()
       return
