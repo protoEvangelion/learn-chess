@@ -415,9 +415,9 @@ export const CARO_KANN_LINES: DrillLine[] = [
         {
           title: 'STOP',
           description:
-            'Bg4 is the natural move and the losing one: they answer Ne5+, forking the king on f7 and the bishop on g4. Play c5 instead and let them come to you.',
+            'Bg4 is the natural move and the losing one. They fork with Ne5+, the bishop still falls after Nxg4, and you are a pawn down with the king stuck on g8. Play c5 instead and let them come to you.',
           rimVariant: 'destructive',
-          preview: ['Bg4', 'Ne5+'],
+          preview: ['Bg4', 'Ne5+', 'Kg8', 'Nxg4'],
         },
       ),
       ply('Bc4+', 'They check on c4, aiming at our king on f7.'),
