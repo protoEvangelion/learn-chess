@@ -674,6 +674,13 @@ export function useBoardPlay({
     oppKingPos,
     showOppCheckRing,
     captureBurst,
+    /**
+     * Legal moves for the piece in hand, read straight from the publisher.
+     * A pointerup can arrive in the same task as the pointerdown that selected
+     * the piece, before React re-renders, so the `moves` prop is still the
+     * previous (empty) list and must not be the source of truth there.
+     */
+    movesNow: () => movesRef.current,
     selectThisPiece,
     clearSelection,
     startPieceDrag,

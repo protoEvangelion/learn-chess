@@ -607,9 +607,13 @@ export const Board2D: FC<{
         sq: squareFromRect(session.rect, session.x, session.y),
       },
     ].filter((c) => c.sq)
+    // Read the live list, not the `moves` prop: a fast flick can release in the
+    // same task as the pointerdown, before React has re-rendered with the
+    // piece's moves, and the prop is still the previous (empty) list.
+    const legalMoves = play.movesNow()
     const legal = (sq: Position | null) =>
       !!sq &&
-      moves.some((m) => m.newPosition.x === sq.x && m.newPosition.y === sq.y)
+      legalMoves.some((m) => m.newPosition.x === sq.x && m.newPosition.y === sq.y)
     const chosen =
       candidates.find((c) => legal(c.sq)) ?? candidates[0] ?? null
 
@@ -622,7 +626,7 @@ export const Board2D: FC<{
     const target = { x: flipped ? 7 - sq.x : sq.x, y: flipped ? 7 - sq.y : sq.y }
     const immediate =
       play.turn === sideToMove &&
-      moves.some(
+      legalMoves.some(
         (m) => m.newPosition.x === target.x && m.newPosition.y === target.y,
       )
     if (immediate) {
