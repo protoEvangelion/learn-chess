@@ -50,9 +50,19 @@ export function registerServiceWorker() {
   })
 
   const register = () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Offline-first is a bonus; the app works without it.
-    })
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((registration) => {
+        // A long-lived tab would otherwise keep the precached build until the
+        // next full navigation. Check for a new worker periodically; the
+        // controllerchange handler above swaps the UI over when one lands.
+        window.setInterval(() => {
+          registration.update().catch(() => {})
+        }, 5 * 60 * 1000)
+      })
+      .catch(() => {
+        // Offline-first is a bonus; the app works without it.
+      })
   }
 
   if (document.readyState === 'complete') register()

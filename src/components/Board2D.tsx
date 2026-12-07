@@ -650,7 +650,25 @@ export const Board2D: FC<{
     }
     const session = dragRef.current
     if (!session || session.pointerId !== e.pointerId) return
+    // A cancel is the browser taking the gesture away mid-drag (a lost
+    // capture, a stray OS gesture). If the piece is already drawn over a square
+    // it can move to, play it instead of throwing the move away.
+    const dest = session.moved
+      ? squareFromRect(session.rect, session.x, session.y)
+      : null
+    const target = dest
+      ? { x: flipped ? 7 - dest.x : dest.x, y: flipped ? 7 - dest.y : dest.y }
+      : null
+    const playable =
+      !!target &&
+      play
+        .movesNow()
+        .some((m) => m.newPosition.x === target.x && m.newPosition.y === target.y)
     endSession()
+    if (playable && target) {
+      play.endDrag(target)
+      return
+    }
     play.cancelDrag()
   }
 
@@ -681,7 +699,8 @@ export const Board2D: FC<{
               : 'Chess board, White at the bottom'
           }
           // Long-press on a piece must not open the iOS share sheet.
-          onContextMenu={(e) => e.preventDefault()}        >
+          onContextMenu={(e) => e.preventDefault()}
+        >
           {board.map((row) =>
             row.map((tile) => {
               const { x, y } = tile.position
@@ -758,7 +777,6 @@ export const Board2D: FC<{
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
                   onPointerCancel={onPointerCancel}
-                  onLostPointerCapture={onPointerCancel}
                   onPointerEnter={(e) => {
                     // Touch has no hover: the tap already selected the piece.
                     if (e.pointerType !== 'mouse') return
