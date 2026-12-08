@@ -73,6 +73,11 @@ function squareFromRect(rect: DOMRect, clientX: number, clientY: number): Positi
   }
 }
 
+/** Screen square -> board square. `flipped` mirrors both axes, nothing else. */
+function boardSquare(sq: Position, flipped: boolean): Position {
+  return flipped ? { x: 7 - sq.x, y: 7 - sq.y } : sq
+}
+
 /** Right-click annotations. Drawn in board units (0-8) so they scale with the board. */
 const BoardNotes: FC<{
   arrows: Array<{ from: Position; to: Position }>
@@ -97,22 +102,60 @@ const BoardNotes: FC<{
     const len = Math.hypot(dx, dy) || 1
     const ux = dx / len
     const uy = dy / len
-    const tipX = x2 - ux * 0.04
-    const tipY = y2 - uy * 0.04
-    const baseX = tipX - ux * head
-    const baseY = tipY - uy * head
+    /* Knight hops (1 x 2) get a right-angle shaft: a straight diagonal through
+     * the board reads as a bishop line, never as a knight move. */
+    const knight =
+      (Math.abs(dx) === 2 && Math.abs(dy) === 1) ||
+      (Math.abs(dx) === 1 && Math.abs(dy) === 2)
+    if (!knight) {
+      const tipX = x2 - ux * 0.04
+      const tipY = y2 - uy * 0.04
+      const baseX = tipX - ux * head
+      const baseY = tipY - uy * head
+      return (
+        <g key={key}>
+          <line
+            x1={x1 + ux * 0.18}
+            y1={y1 + uy * 0.18}
+            x2={baseX}
+            y2={baseY}
+          />
+          <polygon
+            points={`${tipX},${tipY} ${baseX - uy * headHalf},${
+              baseY + ux * headHalf
+            } ${baseX + uy * headHalf},${baseY - ux * headHalf}`}
+          />
+        </g>
+      )
+    }
+    // One square along the short leg, then the two-square leg into the target,
+    // so the head lands pointing down the long run, not off the 1 x 2 diagonal.
+    const longX = Math.abs(dx) === 2
+    const sx = longX ? 0 : Math.sign(dx)
+    const sy = longX ? Math.sign(dy) : 0
+    const lx = longX ? Math.sign(dx) : 0
+    const ly = longX ? 0 : Math.sign(dy)
+    const elbowX = x1 + sx
+    const elbowY = y1 + sy
+    const tipX = x2 - lx * 0.04
+    const tipY = y2 - ly * 0.04
+    const baseX = tipX - lx * head
+    const baseY = tipY - ly * head
+    // Rounded 90-degree bend; a bare stroke join is too tight to read.
+    const radius = 0.24
+    const d = [
+      `M ${x1 + sx * 0.18} ${y1 + sy * 0.18}`,
+      `L ${elbowX - sx * radius} ${elbowY - sy * radius}`,
+      `Q ${elbowX} ${elbowY} ${elbowX + lx * radius} ${elbowY + ly * radius}`,
+      `L ${baseX} ${baseY}`,
+    ].join(' ')
     return (
       <g key={key}>
-        <line
-          x1={x1 + ux * 0.18}
-          y1={y1 + uy * 0.18}
-          x2={baseX}
-          y2={baseY}
-        />
+        <path className="board-2d-note-shaft" d={d} />
         <polygon
-          points={`${tipX},${tipY} ${baseX - uy * headHalf},${
-            baseY + ux * headHalf
-          } ${baseX + uy * headHalf},${baseY - ux * headHalf}`}
+          points={`${tipX},${tipY} ${baseX - ly * headHalf},${
+            baseY + lx * headHalf
+          } ${baseX + ly * headHalf},${baseY - lx * headHalf}`}
         />
       </g>
     )
@@ -411,6 +454,7 @@ export const Board2D: FC<{
       pointerId: e.pointerId,
       from,
       rect,
+      // Nothing is drawn until the pointer leaves `from`.
       hoverKey: positionKey(from),
     }
     setNotePreview(null)
@@ -425,12 +469,14 @@ export const Board2D: FC<{
   const updateNotePreview = (e: ReactPointerEvent<HTMLButtonElement>) => {
     const note = noteRef.current
     if (!note) return
-    const sq = squareFromRect(note.rect, e.clientX, e.clientY)
+    // Same coordinate space as `from`/`arrows`/`marks` (board squares), or a
+    // flipped board mirrors the preview and draws one before the first drag.
+    const screen = squareFromRect(note.rect, e.clientX, e.clientY)
+    const sq = screen ? boardSquare(screen, flipped) : null
     const key = sq ? positionKey(sq) : null
     if (key === note.hoverKey) return
     note.hoverKey = key
-    const same =
-      !sq || (sq.x === note.from.x && sq.y === note.from.y)
+    const same = !sq || (sq.x === note.from.x && sq.y === note.from.y)
     setNotePreview(same ? null : { from: note.from, to: sq })
   }
 
@@ -440,7 +486,8 @@ export const Board2D: FC<{
     noteRef.current = null
     setNotePreview(null)
     const from = note.from
-    const to = squareFromRect(note.rect, e.clientX, e.clientY)
+    const screen = squareFromRect(note.rect, e.clientX, e.clientY)
+    const to = screen ? boardSquare(screen, flipped) : null
     if (!to) {
       // Released off the board: wipe the annotations.
       setArrows([])

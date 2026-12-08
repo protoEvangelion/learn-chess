@@ -494,12 +494,22 @@ body,
   stroke-linecap: round;
 }
 
+/* Right-angle (knight) shafts are one path so the bend can be rounded. */
+.board-2d-notes path {
+  fill: none;
+  stroke: rgba(24, 133, 32, 0.8);
+  stroke-width: 0.13;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .board-2d-notes polygon {
   fill: rgba(24, 133, 32, 0.8);
 }
 
 /* The arrow being dragged is drawn lighter so it cannot be mistaken for done. */
-.board-2d-notes .is-preview line {
+.board-2d-notes .is-preview line,
+.board-2d-notes .is-preview path {
   stroke: rgba(24, 133, 32, 0.5);
 }
 
