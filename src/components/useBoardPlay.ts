@@ -37,6 +37,11 @@ export type GameOver = {
 /** One in-flight move object is applied once, even if Strict Mode runs effects twice. */
 const finishedMoves = new WeakSet<MovingTo>()
 
+/** The board as it will look once the move still in the air has landed. */
+function withInFlightMove(viewBoard: Board, inFlight: MovingTo | null): Board {
+  return inFlight ? applyMoveOnCopy(viewBoard, inFlight.move) : viewBoard
+}
+
 export type BoardPlayProps = {
   selected: Piece | null
   setSelected: (piece: Piece | null) => void
@@ -90,7 +95,17 @@ export function useBoardPlay({
     pieceId: string
     from: Position
     to: Position
+    color: Color
   } | null>(null)
+  /**
+   * A queued premove belongs to one color. The other side moving past it (their
+   * own move, a deselect) must not throw it away — only that color can.
+   */
+  const dropPremove = useCallback((color?: Color) => {
+    setPremove((current) =>
+      !current || !color || current.color === color ? null : current,
+    )
+  }, [])
 
   // Live play marks the opponent's last reply. Analysis passes the clicked
   // move instead — including your own moves, and not a later move in the game.
@@ -134,16 +149,24 @@ export function useBoardPlay({
 
   const safetyBySquare = useMemo(() => {
     if (!showMoveIndicators) return null
-    let viewBoard = board
+    let viewBoard = withInFlightMove(board, movingTo)
     if (selected && settledDestKey) {
       const move = moves.find(
         (m) => positionKey(m.newPosition) === settledDestKey,
       )
-      if (move) viewBoard = applyMoveOnCopy(board, move)
+      if (move) viewBoard = applyMoveOnCopy(viewBoard, move)
     }
-    return pieceSafetyMap(viewBoard, playBothSides ? turn : playerColor)
+    // A picked-up piece reads from its own side, even when it belongs to the
+    // color that is not to move (a premove in two-player / free play).
+    const forColor = selected
+      ? selected.color
+      : playBothSides
+        ? turn
+        : playerColor
+    return pieceSafetyMap(viewBoard, forColor)
   }, [
     board,
+    movingTo,
     settledDestKey,
     moves,
     playBothSides,
@@ -246,29 +269,37 @@ export function useBoardPlay({
     [setMoves],
   )
 
+  /**
+   * Which colors the person may grab right now. Two-player / free play owns
+   * both sides, so White can be picked up (and premoved) while Black moves.
+   * Against the computer only the person's own color is grabbable.
+   */
+  const canPickUp = useCallback(
+    (color: Color) =>
+      playBothSidesRef.current || color === playerColorRef.current,
+    [],
+  )
+
   const selectThisPiece = useCallback(
     (tile: Tile | null) => {
       if (readOnly) return
       if (!tile?.piece?.type && !selectedRef.current) {
-        setPremove(null)
+        dropPremove(turnRef.current)
         return
       }
       if (!tile?.piece) {
         setSelected(null)
         selectedRef.current = null
         publishMoves([])
-        setPremove(null)
+        dropPremove(turnRef.current)
         return
       }
-      const sideToMove = playBothSidesRef.current
-        ? turnRef.current
-        : playerColorRef.current
-      if (tile.piece.color !== sideToMove) return
+      if (!canPickUp(tile.piece.color)) return
       // Keep an in-flight opponent move animating — don't cancel it to pick up.
       if (!movingToRef.current) setMovingTo(null)
       const nextMoves = movesForPiece({
         piece: tile.piece,
-        board: boardRef.current,
+        board: withInFlightMove(boardRef.current, movingToRef.current),
         propagateDetectCheck: true,
       })
       publishMoves(nextMoves)
@@ -277,7 +308,7 @@ export function useBoardPlay({
       setLastSelected(tile)
       setRedLightPosition(tile.position)
     },
-    [publishMoves, readOnly, setMovingTo, setSelected],
+    [canPickUp, dropPremove, publishMoves, readOnly, setMovingTo, setSelected],
   )
 
   const clearSelection = useCallback(() => {
@@ -307,9 +338,9 @@ export function useBoardPlay({
         return
       }
 
-      // Dropped back on origin — cancel (also clears a queued premove).
+      // Dropped back on origin — cancel (also clears this color's premove).
       if (sq.x === piece.position.x && sq.y === piece.position.y) {
-        setPremove(null)
+        dropPremove(piece.color)
         clearSelection()
         setHoveredDestKey(null)
         return
@@ -326,7 +357,7 @@ export function useBoardPlay({
           setHoveredDestKey(null)
           return
         }
-        setPremove(null)
+        dropPremove(piece.color)
         clearSelection()
         setHoveredDestKey(null)
         return
@@ -345,38 +376,34 @@ export function useBoardPlay({
         return
       }
 
-      // Opponent's turn (or their piece still settling) → queue a premove.
-      const sideToMove = playBothSidesRef.current
-        ? turnRef.current
-        : playerColorRef.current
+      // Not this piece's move to make yet (the other side is to move, or that
+      // side's piece is still settling) → queue it as a premove.
       const opponentMoving =
         !!movingToRef.current &&
-        movingToRef.current.move.piece.color !== sideToMove
-      if (turnRef.current !== sideToMove || opponentMoving) {
+        movingToRef.current.move.piece.color !== piece.color
+      if (turnRef.current !== piece.color || opponentMoving) {
         setPremove({
           pieceId: piece.getId(),
           from: { ...piece.position },
           to: { ...sq },
+          color: piece.color,
         })
         clearSelection()
         setHoveredDestKey(null)
         return
       }
 
-      setPremove(null)
+      dropPremove(piece.color)
       setMovingTo({ move, tile: destTile })
       setHoveredDestKey(null)
     },
-    [clearSelection, setMovingTo],
+    [clearSelection, dropPremove, setMovingTo],
   )
 
   const startPieceDrag = useCallback(
     (tile: Tile): boolean => {
       if (readOnly) return false
-      const sideToMove = playBothSidesRef.current
-        ? turnRef.current
-        : playerColorRef.current
-      if (!tile.piece || tile.piece.color !== sideToMove) return false
+      if (!tile.piece || !canPickUp(tile.piece.color)) return false
       if (
         movingToRef.current &&
         movingToRef.current.move.piece.getId() === tile.piece.getId()
@@ -390,7 +417,7 @@ export function useBoardPlay({
       setDragging(true)
       return true
     },
-    [readOnly, selectThisPiece],
+    [canPickUp, readOnly, selectThisPiece],
   )
 
   const endDrag = useCallback(
@@ -426,10 +453,9 @@ export function useBoardPlay({
     onEngineMoveConsumed?.()
   }, [pendingEngineMove, movingTo, board, onEngineMoveConsumed, setMovingTo])
 
-  // Fire queued premove as soon as it's our turn and the board is idle.
+  // Fire queued premove as soon as the board is idle again.
   useEffect(() => {
     if (readOnly || !premove || movingTo || pendingEngineMove) return
-    if (turn !== playerColor) return
 
     let pieceTile: Tile | null = null
     for (const row of board) {
@@ -445,6 +471,8 @@ export function useBoardPlay({
       setPremove(null)
       return
     }
+    // Still the other color's turn: keep it in hand until they have moved.
+    if (pieceTile.piece.color !== turn) return
 
     const legal = movesForPiece({
       piece: pieceTile.piece,
@@ -473,7 +501,6 @@ export function useBoardPlay({
     movingTo,
     pendingEngineMove,
     turn,
-    playerColor,
     board,
     validateMove,
     setMovingTo,
@@ -543,8 +570,15 @@ export function useBoardPlay({
       setTurn()
       setMovingTo(null)
 
-      // Keep a held piece in-hand across the opponent's (or own) move settle.
-      const heldId = draggingRef.current ? dragPieceIdRef.current : null
+      // Keep a held piece in hand across the other side's move settling. That
+      // includes a plain click-pick-up: a premove is played by dropping the
+      // piece, so the pick must not be thrown away when their move lands.
+      const settledColor = movingTo.move.piece.color
+      const heldId = draggingRef.current
+        ? dragPieceIdRef.current
+        : selectedRef.current && selectedRef.current.color !== settledColor
+          ? selectedRef.current.getId()
+          : null
       if (heldId) {
         for (const row of newBoard) {
           for (const t of row) {
@@ -681,6 +715,8 @@ export function useBoardPlay({
      * previous (empty) list and must not be the source of truth there.
      */
     movesNow: () => movesRef.current,
+    /** Colors the person may grab right now (see `canPickUp`). */
+    canPickUp,
     selectThisPiece,
     clearSelection,
     startPieceDrag,

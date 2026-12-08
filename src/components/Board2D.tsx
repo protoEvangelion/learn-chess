@@ -815,10 +815,14 @@ export const Board2D: FC<{
                     // Only a grabbable piece needs to own the touch gesture.
                     // Empty squares keep panning available on a zoomed board.
                     touchAction:
-                      !readOnly && piece?.color === sideToMove ? 'none' : undefined,
+                      !readOnly && piece && play.canPickUp(piece.color)
+                        ? 'none'
+                        : undefined,
                   }}
                   data-grabbable={
-                    !readOnly && piece?.color === sideToMove ? 'true' : undefined
+                    !readOnly && piece && play.canPickUp(piece.color)
+                      ? 'true'
+                      : undefined
                   }
                   onPointerDown={(e) => onPointerDown(e, tile)}
                   onPointerMove={onPointerMove}
