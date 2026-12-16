@@ -952,6 +952,9 @@ export const AnalysisDialog: FC<Props> = ({
   const whiteLabel = report?.whiteName ?? 'White'
   const blackLabel = report?.blackName ?? 'Black'
   const [expandedPly, setExpandedPly] = useState<number | null>(null)
+  /** Ply the move list should scroll to after a coach move link is clicked. */
+  const [scrollToPly, setScrollToPly] = useState<number | null>(null)
+  const moveButtonRefs = useRef(new Map<number, HTMLButtonElement>())
   const replyPosition = useMemo(
     () => (report ? positionForReplies(report, scrubIndex) : null),
     [report, scrubIndex],
@@ -974,7 +977,10 @@ export const AnalysisDialog: FC<Props> = ({
     [coachChat],
   )
 
-  /** Coach prose with played moves clickable: clicking scrubs the board there. */
+  /**
+   * Coach prose with played moves clickable. Clicking one scrubs the board to
+   * that ply, opens its move table and scrolls the move list to it.
+   */
   const renderCoachText = useMemo(() => {
     if (!report) return undefined
     return (text: string) => {
@@ -989,6 +995,8 @@ export const AnalysisDialog: FC<Props> = ({
             title={`Jump to ${part.label}`}
             onClick={() => {
               setPlaying(false)
+              setExpandedPly(part.ply)
+              setScrollToPly(part.ply)
               onScrubTo(part.ply)
             }}
           >
@@ -1000,6 +1008,24 @@ export const AnalysisDialog: FC<Props> = ({
       )
     }
   }, [report, onScrubTo])
+
+  // Two frames: one for the expanded move table to mount, one to scroll to the
+  // row after that reflow has settled.
+  useEffect(() => {
+    if (scrollToPly == null) return
+    let inner = 0
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        const node = moveButtonRefs.current.get(scrollToPly)
+        node?.scrollIntoView({ block: 'center', inline: 'nearest' })
+        setScrollToPly(null)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(outer)
+      cancelAnimationFrame(inner)
+    }
+  }, [scrollToPly])
 
   // A fresh review starts from the saved coach height. Dragging the handle
   // updates the live fraction without this effect fighting it.
@@ -1278,6 +1304,10 @@ export const AnalysisDialog: FC<Props> = ({
                     const moveButton = (ply: ReviewPly) => (
                       <button
                         type="button"
+                        ref={(node) => {
+                          if (node) moveButtonRefs.current.set(ply.ply, node)
+                          else moveButtonRefs.current.delete(ply.ply)
+                        }}
                         className={[
                           'analysis-move-san',
                           scrubIndex === ply.ply ? 'is-active' : '',
