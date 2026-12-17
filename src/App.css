@@ -5572,7 +5572,9 @@ body.is-review-coach-resizing canvas {
    ========================================================================== */
 @media (max-width: 767px) {
   :root {
-    /* Sheet height. The stage gets everything above it. */
+    /* Sheet height. The stage gets everything above it. `vh` first: iOS
+       before 15.4 does not know `dvh` and would drop the whole value. */
+    --sheet-h: min(58vh, 34rem);
     --sheet-h: min(58dvh, 34rem);
   }
 
@@ -5751,6 +5753,7 @@ body.is-review-coach-resizing canvas {
   /* The plot scales with width, so a full-width sheet made it taller than
      the move list it annotates. Cap it and let the sheet scroll. */
   .analysis-graph {
+    max-height: 24vh;
     max-height: 24dvh;
   }
 
