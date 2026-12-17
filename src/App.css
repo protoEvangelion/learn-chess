@@ -3719,6 +3719,52 @@ body.is-review-coach-resizing canvas {
   border-radius: 12px;
 }
 
+/* Loading card (replaces the JS-animated border beam). The pulse is opacity
+   only, so it runs on the compositor instead of repainting the panel 30x/s. */
+.coach-loading-card {
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  padding: 0.85rem 0.9rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--sw-teal) 34%, var(--sw-border));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sw-teal) 6%, var(--sw-panel)),
+    var(--sw-panel)
+  );
+  overflow: hidden;
+}
+
+.coach-loading-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 22px rgba(45, 212, 191, 0.24);
+  opacity: 0.35;
+  animation: coach-load-pulse 2.2s ease-in-out infinite;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+@keyframes coach-load-pulse {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach-loading-card::after {
+    animation: none;
+    opacity: 0.4;
+  }
+}
+
 .coach-move-row.is-skel {
   pointer-events: none;
   cursor: default;
@@ -5512,5 +5558,226 @@ body.is-review-coach-resizing canvas {
 @media (prefers-reduced-motion: reduce) {
   .install-hint {
     animation: none;
+  }
+}
+
+/* ============================================================================
+   Phone layout (installed PWA and mobile browsers)
+
+   Below 768px the right-edge drawer is the wrong shape: a 280-360px panel
+   leaves the board a 120px sliver (2D) or pushes the 3D camera past its
+   zoom-out limit, which clipped the board off the stage. Panels dock to the
+   bottom as sheets instead and the stage shrinks to the space above them, so
+   the board keeps the full width and the camera still frames a full square.
+   ========================================================================== */
+@media (max-width: 767px) {
+  :root {
+    /* Sheet height. The stage gets everything above it. */
+    --sheet-h: min(58dvh, 34rem);
+  }
+
+  /* ---- Stage ---- */
+  .stage {
+    height: 100%;
+    max-height: 100%;
+  }
+
+  /* The sheet covers the bottom band, so the board must live above it. */
+  .stage[data-panel-open='true'] {
+    height: calc(100% - var(--sheet-h));
+    max-height: calc(100% - var(--sheet-h));
+  }
+
+  /* ---- HUD: one scrollable icon row, no overlap ---- */
+  .hud {
+    align-items: center;
+    gap: 0.4rem;
+    padding: calc(0.4rem + var(--safe-top)) calc(0.45rem + var(--safe-right))
+      0.4rem calc(0.45rem + var(--safe-left));
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .hud::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hud-cluster {
+    order: -2;
+    flex: 0 0 auto;
+    gap: 0.35rem;
+  }
+
+  .hud-brand {
+    height: 1.9rem;
+  }
+
+  .hud-brand-mark {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+
+  /* The eval pillar / bar already shows the score on a phone. */
+  .hud-eval,
+  .fps-slot {
+    display: none;
+  }
+
+  /* Centred with `translateX(-50%)` this group used to sit on top of the
+     action buttons. In flow it scrolls with them instead of overlapping. */
+  .hud-orbit {
+    position: static;
+    order: -1;
+    transform: none;
+    left: auto;
+    top: auto;
+    flex: 0 0 auto;
+  }
+
+  .hud-actions {
+    flex: 0 0 auto;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  /* 2.35rem buttons are hard to hit with a thumb. */
+  .gbg-btn {
+    width: 2.45rem;
+    height: 2.45rem;
+  }
+
+  /* ---- Flat board ---- */
+  /* 4.4rem clears the HUD row so rank 8 is never under the tool strip. */
+  .board-2d-wrap {
+    padding: calc(4.4rem + var(--safe-top)) calc(0.4rem + var(--safe-right))
+      calc(0.4rem + var(--safe-bottom)) calc(0.4rem + var(--safe-left));
+    /* A classic (non-overlay) scrollbar changes the container query width,
+       which resized the board, which changed the scrollbar... Reserve it. */
+    scrollbar-gutter: stable;
+  }
+
+  .stage[data-panel-open='true'] .board-2d-wrap,
+  .stage[data-board-expand='true'][data-panel-open='true'] .board-2d-wrap {
+    padding-right: calc(0.4rem + var(--safe-right));
+  }
+
+  .board-2d {
+    --board-fit: min(calc(100cqw - 1.6rem), 100cqh);
+  }
+
+  .board-2d-coord {
+    font-size: 0.52rem;
+  }
+
+  /* Full-screen board mode keeps the HUD reachable on touch: there is no
+     hover to bring it back from the 0.12 opacity it uses on desktop. */
+  .stage[data-board-view='2d'][data-board-expand='true'] .hud {
+    opacity: 1;
+  }
+
+  /* The install hint must not hide under an open sheet. */
+  .install-hint {
+    bottom: calc(0.6rem + var(--safe-bottom));
+  }
+
+  /* Settings has its own install section; don't cover the sheet with the hint. */
+  .stage[data-panel-open='true'] ~ .install-hint,
+  body:has(.stage[data-panel-open='true']) .install-hint {
+    display: none;
+  }
+
+  /* ---- Panels dock to the bottom ---- */
+  .settings-backdrop,
+  .import-backdrop,
+  .analysis-backdrop,
+  .coach-backdrop,
+  .game-backdrop,
+  .drill-backdrop {
+    align-items: flex-end;
+    justify-content: stretch;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .settings-drawer,
+  .analysis-dialog,
+  .coach-dialog,
+  .game-dialog,
+  .drill-dialog {
+    width: 100%;
+    max-width: 100%;
+    height: var(--sheet-h);
+    max-height: var(--sheet-h);
+    border-left: 0;
+    border-top: 1px solid var(--sw-border);
+    border-radius: 16px 16px 0 0;
+    padding: 0.85rem 0.85rem calc(0.7rem + var(--safe-bottom));
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Grab affordance for the sheet. */
+  .settings-drawer::before,
+  .analysis-dialog::before,
+  .coach-dialog::before,
+  .game-dialog::before,
+  .drill-dialog::before {
+    content: '';
+    position: absolute;
+    top: 0.3rem;
+    left: 50%;
+    width: 2.5rem;
+    height: 0.25rem;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--sw-text) 22%, transparent);
+    pointer-events: none;
+  }
+
+  /* Side-drag resize handles make no sense on a full-width sheet. */
+  .panel-resize-handle {
+    display: none;
+  }
+
+  .analysis-dialog-header,
+  .game-dialog-header,
+  .drill-dialog-header,
+  .settings-header {
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  /* The plot scales with width, so a full-width sheet made it taller than
+     the move list it annotates. Cap it and let the sheet scroll. */
+  .analysis-graph {
+    max-height: 24dvh;
+  }
+
+  .analysis-tabs {
+    gap: 0.35rem;
+  }
+
+  .analysis-tabs button {
+    min-height: 2.5rem;
+  }
+
+  /* ---- Touch targets ---- */
+  .pixel-btn,
+  .settings-full-btn,
+  .analysis-tab,
+  .board-view-option,
+  .auto-flip-switch .board-view-option,
+  .gbg-nav button {
+    min-height: 2.5rem;
+  }
+
+  .coach-chat-input,
+  .import-textarea,
+  .settings-drawer input,
+  .settings-drawer select {
+    /* iOS zooms the page in on focus when an input is under 16px. */
+    font-size: 1rem;
+    min-height: 2.5rem;
   }
 }

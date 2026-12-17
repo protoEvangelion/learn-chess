@@ -6,7 +6,6 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
-import { BorderBeam } from 'border-beam'
 import { PixelButton } from '@/components/ui/PixelButton'
 
 export type CoachChatMessage = {
@@ -40,6 +39,30 @@ type Props = {
    */
   renderText?: (text: string) => ReactNode
 }
+
+/**
+ * Skeleton card shown while the coach writes.
+ *
+ * This used to be `border-beam`, which runs a requestAnimationFrame loop that
+ * writes ~27 CSS custom properties 30 times a second for as long as it is on
+ * screen. During a game import the recap can stay "loading" for a minute, so
+ * that loop repainted the panel forever (and read as a blinking box). The glow
+ * here is a pure CSS opacity pulse, which the compositor animates off the main
+ * thread.
+ */
+const CoachLoadingCard: FC<{
+  label: string
+  lines: number[]
+}> = ({ label, lines }) => (
+  <div className="coach-loading-card" aria-busy="true" aria-label={label}>
+    <p className="coach-loading-label">{label}</p>
+    <div className="coach-skel-block">
+      {lines.map((width) => (
+        <div key={width} className={`coach-skel-line w-${width}`} />
+      ))}
+    </div>
+  </div>
+)
 
 /** Chat-first coach UI — optional explain card + thread. */
 export const CoachPane: FC<Props> = ({
@@ -98,30 +121,10 @@ export const CoachPane: FC<Props> = ({
                 {explanation}
               </div>
             ) : (
-              <BorderBeam
-                className="coach-panel-beam"
-                size="pulse-inner"
-                colorVariant="ocean"
-                theme="dark"
-                duration={2.2}
-                borderRadius={12}
-                strength={0.95}
-                brightness={1.8}
-                active
-              >
-                <div
-                  className="coach-panel coach-panel-loading"
-                  aria-busy="true"
-                  aria-label="Writing recap"
-                >
-                  <p className="coach-loading-label">Writing recap</p>
-                  <div className="coach-skel-block">
-                    <div className="coach-skel-line w-92" />
-                    <div className="coach-skel-line w-78" />
-                    <div className="coach-skel-line w-64" />
-                  </div>
-                </div>
-              </BorderBeam>
+              <CoachLoadingCard
+                label="Writing recap"
+                lines={[92, 78, 64]}
+              />
             )}
           </div>
         ) : null}
@@ -161,34 +164,10 @@ export const CoachPane: FC<Props> = ({
       )}
 
       {askBusy && !explanation && !reviewMode && (
-        <BorderBeam
-          className="coach-panel-beam"
-          size="pulse-inner"
-          colorVariant="ocean"
-          theme="dark"
-          duration={2.2}
-          borderRadius={12}
-          strength={0.95}
-          brightness={1.8}
-          active
-        >
-          <div
-            className="coach-panel coach-panel-loading"
-            aria-busy="true"
-            aria-label="Writing tips"
-          >
-            <p className="coach-loading-label">
-              {reviewMode ? 'Writing recap' : 'Drafting tips'}
-            </p>
-            <div className="coach-skel-block">
-              <div className="coach-skel-line w-92" />
-              <div className="coach-skel-line w-78" />
-              <div className="coach-skel-line w-64" />
-              <div className="coach-skel-line w-88" />
-              <div className="coach-skel-line w-70" />
-            </div>
-          </div>
-        </BorderBeam>
+        <CoachLoadingCard
+          label={reviewMode ? 'Writing recap' : 'Drafting tips'}
+          lines={[92, 78, 64, 88, 70]}
+        />
       )}
 
       {/* Live tips stay a card; the post-game recap is the first chat message. */}
@@ -209,30 +188,10 @@ export const CoachPane: FC<Props> = ({
             </div>
           ) : null}
           {reviewMode && askBusy && !explanation ? (
-            <BorderBeam
-              className="coach-panel-beam"
-              size="pulse-inner"
-              colorVariant="ocean"
-              theme="dark"
-              duration={2.2}
-              borderRadius={12}
-              strength={0.95}
-              brightness={1.8}
-              active
-            >
-              <div
-                className="coach-panel coach-panel-loading"
-                aria-busy="true"
-                aria-label="Writing recap"
-              >
-                <p className="coach-loading-label">Writing recap</p>
-                <div className="coach-skel-block">
-                  <div className="coach-skel-line w-92" />
-                  <div className="coach-skel-line w-78" />
-                  <div className="coach-skel-line w-64" />
-                </div>
-              </div>
-            </BorderBeam>
+            <CoachLoadingCard
+              label="Writing recap"
+              lines={[92, 78, 64]}
+            />
           ) : null}
           {chatMessages.length === 0 &&
             !(reviewMode && (explanation || askBusy)) &&

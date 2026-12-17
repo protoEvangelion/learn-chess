@@ -104,6 +104,8 @@ export function PanelViewFit({
   const baseline = useRef<Baseline | null>(null)
   const lastSceneKey = useRef(sceneKey)
   const framingKeyRef = useRef('')
+  /** Room orbit limit, captured before a fit is allowed to zoom past it. */
+  const roomMaxDistance = useRef<number | null>(null)
 
   useLayoutEffect(() => {
     const cam = camera as THREE.PerspectiveCamera
@@ -138,6 +140,11 @@ export function PanelViewFit({
 
     if (!active || panelWidth <= 0) {
       cam.clearViewOffset()
+      // Hand the orbit limit back once the drawer is gone.
+      if (orbit && roomMaxDistance.current != null) {
+        orbit.maxDistance = roomMaxDistance.current
+        roomMaxDistance.current = null
+      }
       if (seatYaw && orbit?.target) {
         // Keep the White-side snapshot and sit on Black's side. Closing the
         // drawer must not spin an imported Black game back to White.
@@ -223,7 +230,15 @@ export function PanelViewFit({
     seatOffset(offset, seatYaw)
 
     const minD = orbit.minDistance ?? 2
-    const maxD = orbit.maxDistance ?? 80
+    if (roomMaxDistance.current == null) {
+      roomMaxDistance.current = orbit.maxDistance ?? 80
+    }
+    const roomMax: number = roomMaxDistance.current ?? 80
+    // The free strip beside the drawer is often narrower than the room's
+    // orbit limit allows for. Without this headroom the loop pinned at
+    // maxDistance, the board spilled under the drawer, and every room looked
+    // "half cropped" on tablets. The limit is restored when the panel closes.
+    const maxD = roomMax * 2
     offset.setLength(
       THREE.MathUtils.clamp(offset.length(), minD, maxD),
     )
@@ -249,6 +264,10 @@ export function PanelViewFit({
 
     cam.position.copy(origin).add(offset)
     cam.lookAt(origin)
+    // Let the user orbit from here without the control snapping back in.
+    if (orbit.maxDistance != null) {
+      orbit.maxDistance = Math.max(roomMax, offset.length())
+    }
     // Slide the picture so the board sits in the free strip. The orbit
     // target stays `origin`, so a drag still spins around the board center.
     const viewX = fullW / 2 - freeMidX

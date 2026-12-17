@@ -129,6 +129,7 @@ import {
   applyPanelLayoutCss,
   loadPanelWidth,
 } from '@/lib/panelWidth'
+import { useCompactLayout } from '@/lib/useMediaQuery'
 import { DRILL_LINES } from '@/lib/drills/italian'
 import type { DrillLine, DrillOpeningId, DrillProgress } from '@/lib/drills/types'
 import {
@@ -528,6 +529,8 @@ export default function App() {
   const [boardExpanded, setBoardExpanded] = useState(false)
   const [boardScaleIndex, setBoardScaleIndexState] = useState(loadBoardScaleIndex)
   const boardScale = boardScaleAt(boardScaleIndex)
+  /** Phones: the panel is a bottom sheet, so the board keeps the full width. */
+  const compactLayout = useCompactLayout()
   const setBoardScaleIndex = (next: number | ((current: number) => number)) => {
     setBoardScaleIndexState((current) => {
       const resolved = typeof next === 'function' ? next(current) : next
@@ -2506,13 +2509,13 @@ export default function App() {
       } catch {
         id = null
       }
-      if (id) {
-        setGameId(id)
-        replaceGameInUrl(imported.pgn, id, 0)
-        urlHistoryIndexRef.current = 0
-        setUrlHistoryIndex(0)
-        urlReadyRef.current = true
-      }
+      urlHistoryIndexRef.current = 0
+      setUrlHistoryIndex(0)
+      urlReadyRef.current = true
+      // The share-URL effect writes the game once: `setGameId` re-runs it with
+      // the minted id. Calling replaceGameInUrl here as well raced that effect
+      // and pushed an extra history entry per import.
+      if (id) setGameId(id)
 
       setImportStatus(null)
       setImportDraft('')
@@ -3356,8 +3359,11 @@ export default function App() {
               target={roomTheme.boardOffset ?? DEFAULT_CAMERA_TARGET}
             />
             <PanelViewFit
-              active={rightPanelOpen}
-              panelWidth={panelWidth}
+              // Phones dock the panel as a bottom sheet and shrink the stage
+              // rather than cutting a strip out of the frame. Squeezing the
+              // camera into a 150px column overflowed the board off-screen.
+              active={rightPanelOpen && !compactLayout}
+              panelWidth={compactLayout ? 0 : panelWidth}
               fitEpoch={panelFitEpoch}
               boardOrigin={roomTheme.boardOffset ?? DEFAULT_CAMERA_TARGET}
               sceneKey={`${roomId}:${boardId}:${pieceSetId}:${drillOpen ? 'drill' : 'play'}`}
