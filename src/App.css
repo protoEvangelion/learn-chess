@@ -4091,6 +4091,55 @@ body.is-review-coach-resizing canvas {
   font-style: italic;
 }
 
+/* Model reasoning: collapsed above the answer, hidden until clicked. */
+.coach-thinking {
+  margin: 0 0 0.4rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px dashed var(--sw-border);
+  white-space: normal;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--sw-muted);
+}
+
+.coach-thinking-summary {
+  cursor: pointer;
+  user-select: none;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  color: var(--sw-muted);
+}
+
+.coach-thinking-summary:hover,
+.coach-thinking-summary:focus-visible {
+  color: var(--sw-teal);
+}
+
+.coach-thinking-body {
+  margin-top: 0.35rem;
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--sw-border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 10rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* "Think" toggle in the chat form: lit while the coach is allowed to think. */
+.coach-think-toggle {
+  height: 2rem;
+  padding: 0 0.7rem;
+  font-size: 0.75rem;
+}
+
+.coach-think-toggle[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--sw-teal) 55%, var(--sw-border));
+  color: var(--sw-teal);
+  background: color-mix(in srgb, var(--sw-teal) 14%, rgba(18, 8, 36, 0.9));
+}
+
 .coach-chat-form {
   display: flex;
   gap: 0.45rem;

@@ -7,12 +7,50 @@ import {
   type ReactNode,
 } from 'react'
 import { PixelButton } from '@/components/ui/PixelButton'
+import {
+  loadCoachThinking,
+  saveCoachThinking,
+} from '@/lib/coachThinkingPref'
 
 export type CoachChatMessage = {
   id: string
   role: 'user' | 'assistant'
   text: string
+  /** Hidden reasoning from the model, shown only when the player expands it. */
+  thinking?: string
 }
+
+/** Collapsed scratchpad above an answer. Hidden by default, one click to read. */
+const CoachThinking: FC<{ text: string }> = ({ text }) => (
+  <details className="coach-thinking">
+    <summary className="coach-thinking-summary">Thinking</summary>
+    <div className="coach-thinking-body">{text}</div>
+  </details>
+)
+
+/** Toggle that turns the model's thinking on (slower) or off (fastest). */
+const ThinkToggle: FC<{
+  on: boolean
+  onChange: (on: boolean) => void
+  disabled?: boolean
+}> = ({ on, onChange, disabled }) => (
+  <PixelButton
+    ghost
+    type="button"
+    className="coach-think-toggle"
+    aria-pressed={on}
+    aria-label="Let the coach think before answering"
+    title={
+      on
+        ? 'Thinking on: the coach reasons silently before answering'
+        : 'Thinking off: fastest reply, the coach may think out loud'
+    }
+    disabled={disabled}
+    onClick={() => onChange(!on)}
+  >
+    Think
+  </PixelButton>
+)
 
 type Props = {
   explanation: string | null
@@ -89,6 +127,12 @@ export const CoachPane: FC<Props> = ({
     else setLocalDraft(value)
   }
   const threadRef = useRef<HTMLDivElement>(null)
+  const [thinkingOn, setThinkingOn] = useState(loadCoachThinking)
+
+  function setThinking(on: boolean) {
+    setThinkingOn(on)
+    saveCoachThinking(on)
+  }
 
   useEffect(() => {
     const el = threadRef.current
@@ -140,6 +184,11 @@ export const CoachPane: FC<Props> = ({
             disabled={!chatReady || chatBusy}
             aria-label="Question for the coach"
             autoComplete="off"
+          />
+          <ThinkToggle
+            on={thinkingOn}
+            onChange={setThinking}
+            disabled={chatBusy}
           />
           <PixelButton
             type="submit"
@@ -211,6 +260,9 @@ export const CoachPane: FC<Props> = ({
                 m.role === 'user' ? 'is-user' : 'is-assistant',
               ].join(' ')}
             >
+              {m.role === 'assistant' && m.thinking ? (
+                <CoachThinking text={m.thinking} />
+              ) : null}
               {m.text
                 ? renderText
                   ? renderText(m.text)
@@ -236,6 +288,11 @@ export const CoachPane: FC<Props> = ({
           disabled={!chatReady || chatBusy}
           aria-label="Question for the coach"
           autoComplete="off"
+        />
+        <ThinkToggle
+          on={thinkingOn}
+          onChange={setThinking}
+          disabled={chatBusy}
         />
         <PixelButton
           type="submit"

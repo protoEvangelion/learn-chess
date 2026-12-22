@@ -22,6 +22,7 @@ import {
   loadReviewCoachFraction,
   saveReviewCoachFraction,
 } from '@/lib/coachHeight'
+import { loadCoachThinking } from '@/lib/coachThinkingPref'
 import { AnalysisDialog } from '@/components/AnalysisDialog'
 import { DrillDialog } from '@/components/DrillDialog'
 import { PanelResizeHandle } from '@/components/PanelResizeHandle'
@@ -1924,6 +1925,7 @@ export default function App() {
               role,
               text,
             })),
+            thinking: loadCoachThinking(),
           }),
         })
         if (!res.ok || !res.body) {
@@ -1934,6 +1936,7 @@ export default function App() {
         const decoder = new TextDecoder()
         let buffer = ''
         let assembled = ''
+        let thoughts = ''
         let sawDone = false
         while (true) {
           const { done, value } = await reader.read()
@@ -1954,6 +1957,15 @@ export default function App() {
               setCoachChat((prev) =>
                 prev.map((m) =>
                   m.id === assistantId ? { ...m, text: snapshot } : m,
+                ),
+              )
+            } else if (payload.type === 'thinking' && payload.text) {
+              // Hidden scratchpad: kept beside the answer, never in it.
+              thoughts += payload.text
+              const snapshot = thoughts
+              setCoachChat((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId ? { ...m, thinking: snapshot } : m,
                 ),
               )
             } else if (payload.type === 'done') {

@@ -8,6 +8,7 @@ import {
 } from '../src/lib/playerSide.js'
 import {
   EXPLAIN_MODEL,
+  resolveCoachReasoning,
   streamCoachAsk,
 } from './aiCoach.js'
 import { listExplorerMonths, queryExplorerPosition } from './explorerStats.js'
@@ -113,6 +114,12 @@ export type CoachChatRequest = {
   playerColor?: PlayerSide
   /** Recent visible chat turns; AI Gateway requests are stateless. */
   messages?: Array<{ role: 'user' | 'assistant'; text: string }>
+  /**
+   * Player-facing "thinking" toggle. Omit to use the server default
+   * (AI_COACH_REASONING); true thinks harder in the hidden reasoning channel,
+   * false switches reasoning off for the fastest reply.
+   */
+  thinking?: boolean
 }
 
 export type ReviewPlyPayload = {
@@ -2062,6 +2069,12 @@ export async function handleExplainApi(
                 stopKeepAlive()
                 send({ type: 'error', error: err.message })
                 res.end()
+              },
+              {
+                reasoning: resolveCoachReasoning(body.thinking),
+                // Thinking travels on its own event so the client can hide it
+                // (or reveal it) without ever mixing it into the answer.
+                onThinking: (text) => send({ type: 'thinking', text }),
               },
             )
             cancel = stream.cancel
