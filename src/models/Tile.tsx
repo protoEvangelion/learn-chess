@@ -188,6 +188,10 @@ export const TileComponent: FC<{
   squareRoughness?: number
   position: [number, number, number]
   onClick?: (e: { stopPropagation: () => void }) => void
+  onPointerDown?: (e: {
+    stopPropagation: () => void
+    nativeEvent: PointerEvent
+  }) => void
   movePreview?: MovePreview | null
   onPreviewHover?: (
     preview: MovePreview | null,
@@ -212,6 +216,7 @@ export const TileComponent: FC<{
   squareRoughness = 0.75,
   position,
   onClick,
+  onPointerDown,
   movePreview = null,
   onPreviewHover,
 }) {
@@ -284,7 +289,12 @@ export const TileComponent: FC<{
 
   if (mode === 'hit') {
     return (
-      <group position={position} onClick={onClick} {...pointerHandlers}>
+      <group
+        position={position}
+        onClick={onClick}
+        onPointerDown={onPointerDown}
+        {...pointerHandlers}
+      >
         <mesh scale={[1, 0.2, 1]} position={[0, 0.15, 0]}>
           <boxGeometry />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -306,7 +316,12 @@ export const TileComponent: FC<{
   }
 
   return (
-    <group position={position} onClick={onClick} {...pointerHandlers}>
+    <group
+      position={position}
+      onClick={onClick}
+      onPointerDown={onPointerDown}
+      {...pointerHandlers}
+    >
       <mesh scale={[1, 0.5, 1]} receiveShadow>
         <boxGeometry />
         <meshStandardMaterial

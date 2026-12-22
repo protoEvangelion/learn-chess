@@ -109,8 +109,12 @@ export const BoardComponent: FC<{
     oppKingPos,
     showOppCheckRing,
     captureBurst,
+    canPickUp,
     startPieceDrag,
     endDrag: endDragMove,
+    releaseDrag,
+    clearSelection,
+    commitSquare,
     cancelDrag,
     finishMovingPiece,
   } = useBoardPlay({
@@ -135,13 +139,21 @@ export const BoardComponent: FC<{
   const boardGroupRef = useRef<THREE.Group>(null)
   const dragBoardRef = useRef<{ x: number; z: number } | null>(null)
   const lastDragSquareRef = useRef<Position | null>(null)
-  const endDragRef = useRef<() => void>(() => {})
+  const endDragRef = useRef<(ev?: PointerEvent) => void>(() => {})
   const dragListenersRef = useRef<{
-    onUp: () => void
+    onUp: (ev: PointerEvent) => void
     onCancel: () => void
   } | null>(null)
   const movesRef = useRef(moves)
   movesRef.current = moves
+  const selectedIdRef = useRef<string | null>(null)
+  selectedIdRef.current = selected?.getId() ?? null
+  /** Pointerdown position of the current gesture, to tell a tap from a drag. */
+  const gestureRef = useRef<{
+    downX: number
+    downY: number
+    reclick: boolean
+  } | null>(null)
 
   const { camera, pointer, raycaster, gl } = useThree()
   const hitPoint = useRef(new THREE.Vector3()).current
@@ -168,6 +180,38 @@ export const BoardComponent: FC<{
     return group.worldToLocal(hitPoint.clone())
   }, [camera, dragPlane, hitPoint, planeNormal, planePoint, pointer, raycaster])
 
+  /** Fresh square under a raw client point (window pointerup, not R3F's stale pointer). */
+  const squareFromClient = useCallback(
+    (clientX: number, clientY: number): Position | null => {
+      const group = boardGroupRef.current
+      if (!group) return null
+      const rect = gl.domElement.getBoundingClientRect()
+      if (!rect.width || !rect.height) return null
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      )
+      group.updateWorldMatrix(true, false)
+      planePoint.set(0, 0.5, 0)
+      group.localToWorld(planePoint)
+      planeNormal.set(0, 1, 0).transformDirection(group.matrixWorld).normalize()
+      dragPlane.setFromNormalAndCoplanarPoint(planeNormal, planePoint)
+      raycaster.setFromCamera(ndc, camera)
+      if (!raycaster.ray.intersectPlane(dragPlane, hitPoint)) return null
+      return squareFromLocal(group.worldToLocal(hitPoint.clone()))
+    },
+    [
+      camera,
+      dragPlane,
+      gl,
+      hitPoint,
+      planeNormal,
+      planePoint,
+      raycaster,
+      squareFromLocal,
+    ],
+  )
+
   useFrame(() => {
     if (!draggingRef.current) return
     const local = raycastBoardLocal()
@@ -191,17 +235,54 @@ export const BoardComponent: FC<{
     dragListenersRef.current = null
   }, [])
 
-  const endDrag = useCallback(() => {
-    if (!draggingRef.current) return
-    detachDragListeners()
-    // Prefer the square tracked while dragging — R3F pointer can be stale on window pointerup.
-    const local = raycastBoardLocal()
-    const sq = lastDragSquareRef.current ?? (local ? squareFromLocal(local) : null)
-    lastDragSquareRef.current = null
-    dragBoardRef.current = null
-    if (controlsRef.current) controlsRef.current.enabled = true
-    endDragMove(sq)
-  }, [detachDragListeners, endDragMove, raycastBoardLocal, squareFromLocal])
+  const endDrag = useCallback(
+    (ev?: PointerEvent) => {
+      const gesture = gestureRef.current
+      gestureRef.current = null
+      if (!draggingRef.current) return
+      detachDragListeners()
+      // Prefer the release point itself: the square tracked each frame is one
+      // frame behind, and R3F's pointer can be stale on window pointerup.
+      const releaseSq =
+        ev && Number.isFinite(ev.clientX)
+          ? squareFromClient(ev.clientX, ev.clientY)
+          : null
+      const local = raycastBoardLocal()
+      const sq =
+        releaseSq ??
+        lastDragSquareRef.current ??
+        (local ? squareFromLocal(local) : null)
+      lastDragSquareRef.current = null
+      dragBoardRef.current = null
+      if (controlsRef.current) controlsRef.current.enabled = true
+      // A tap is the pointer going down and up in place. Comparing board
+      // squares would be wrong: a finger over a tall piece projects onto a
+      // square behind it, and a quick release can land outside the slop.
+      const slop = ev?.pointerType === 'mouse' ? 5 : 10
+      const isTap =
+        !!gesture &&
+        (!ev ||
+          Math.hypot(ev.clientX - gesture.downX, ev.clientY - gesture.downY) <=
+            slop)
+      if (isTap) {
+        // Tap: keep the piece selected (or toggle it off when it was already
+        // in hand) instead of treating it as a drop on its own square.
+        if (gesture.reclick) clearSelection()
+        else releaseDrag()
+        return
+      }
+      endDragMove(sq)
+    },
+    [
+      clearSelection,
+      detachDragListeners,
+      endDragMove,
+      raycastBoardLocal,
+      releaseDrag,
+      squareFromClient,
+      squareFromLocal,
+    ],
+  )
 
   endDragRef.current = endDrag
 
@@ -260,14 +341,20 @@ export const BoardComponent: FC<{
     return best.tile
   }
 
-  const beginDrag = (e: ThreePointerEvent, tile: Tile) => {
+  const isLegalDest = (pos: Position) =>
+    movesRef.current.some(
+      (m) => m.newPosition.x === pos.x && m.newPosition.y === pos.y,
+    )
+
+  const beginDragWithPiece = (e: ThreePointerEvent, picked: Tile) => {
+    if (!picked.piece) return
+    const reclick = selectedIdRef.current === picked.piece.getId()
+    if (!startPieceDrag(picked)) return
     e.stopPropagation()
-    let picked =
-      pieceClosestToPointer(e.nativeEvent.clientX, e.nativeEvent.clientY) ??
-      tile
-    if (!startPieceDrag(picked)) {
-      if (picked === tile || !startPieceDrag(tile)) return
-      picked = tile
+    gestureRef.current = {
+      downX: e.nativeEvent.clientX,
+      downY: e.nativeEvent.clientY,
+      reclick,
     }
     lastDragSquareRef.current = {
       x: picked.position.x,
@@ -281,9 +368,10 @@ export const BoardComponent: FC<{
 
     // Attach immediately — a useEffect listener misses quick click-releases.
     detachDragListeners()
-    const onUp = () => endDragRef.current()
+    const onUp = (ev: PointerEvent) => endDragRef.current(ev)
     const onCancel = () => {
       detachDragListeners()
+      gestureRef.current = null
       lastDragSquareRef.current = null
       dragBoardRef.current = null
       cancelDrag()
@@ -292,6 +380,44 @@ export const BoardComponent: FC<{
     dragListenersRef.current = { onUp, onCancel }
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onCancel)
+  }
+
+  /** Pointer landed on a piece mesh. */
+  const beginDrag = (e: ThreePointerEvent, tile: Tile) => {
+    if (readOnly) return
+    // A piece in hand makes its legal destination a drop target — including a
+    // capture, where the tapped mesh is the enemy piece on that square.
+    if (selectedIdRef.current && isLegalDest(tile.position)) {
+      e.stopPropagation()
+      commitSquare(tile.position)
+      return
+    }
+    const picked =
+      pieceClosestToPointer(e.nativeEvent.clientX, e.nativeEvent.clientY) ??
+      tile
+    const target =
+      picked.piece && canPickUp(picked.piece.color) ? picked : tile
+    if (target.piece && canPickUp(target.piece.color)) {
+      beginDragWithPiece(e, target)
+      return
+    }
+    if (selectedIdRef.current) {
+      e.stopPropagation()
+      commitSquare(tile.position)
+    }
+  }
+
+  /** Pointer landed on a square's surface (empty square, or beside a piece). */
+  const onTilePointerDown = (e: ThreePointerEvent, tile: Tile) => {
+    if (readOnly) return
+    if (tile.piece && canPickUp(tile.piece.color)) {
+      beginDragWithPiece(e, tile)
+      return
+    }
+    if (selectedIdRef.current) {
+      e.stopPropagation()
+      commitSquare(tile.position)
+    }
   }
 
   const { intensity } = useSpring({
@@ -459,6 +585,7 @@ export const BoardComponent: FC<{
                     : null
                 }
                 onPreviewHover={handlePreviewHover}
+                onPointerDown={(e) => onTilePointerDown(e, tile)}
               />
               {tile.piece && (
                 <MeshWrapper
