@@ -125,10 +125,11 @@ export const CARO_KANN_LINES: DrillLine[] = [
         'Nd7',
         'Play Nd7 to watch the trap finish. In a real game, Qxd4 punishes the early queen instead.',
         {
-          title: 'TRAP',
+          title: 'STOP',
           description:
-            "Nd7 is the blunder: Nd6# is smothered mate, because the queen on e2 pins the e-pawn. In a real game, play Qxd4 to punish the attack.",
+            "If you play the natural-looking Nd7, it's smothered mate (Nd6#) — the queen on e2 pins the e-pawn. In a real game, play Qxd4 to punish this attack.",
           rimVariant: 'destructive',
+          preview: ['Nd7', 'Nd6#'],
         },
       ),
       ply('Nd6#', 'Knight to d6 — smothered mate. Done.'),
