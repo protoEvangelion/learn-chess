@@ -112,6 +112,8 @@ import {
   loadShowBestMove,
   loadShowFps,
   loadShowMoveIndicators,
+  loadShowDrillSquares,
+  DRILL_SQUARES_KEY,
   loadVolume,
   loadAutoFlip,
   AUTO_FLIP_KEY,
@@ -652,6 +654,7 @@ export default function App() {
   )
   const [drillWrongFlash, setDrillWrongFlash] = useState(false)
   const [drillHintRevealed, setDrillHintRevealed] = useState(false)
+  const [showDrillSquares, setShowDrillSquares] = useState(loadShowDrillSquares)
   const [drillMistake, setDrillMistake] = useState<{
     from: { x: number; y: number }
     to: { x: number; y: number }
@@ -1008,10 +1011,14 @@ export default function App() {
     : null
   // The setting hides every green recommendation rectangle. The explorer
   // engine move owns them in live play; the drill book and review arrow are
-  // study aids, so they stay visible even when the setting is off.
-  const recommendationSquares = showBestMove
-    ? (explorerSquares ?? fallbackSquares)
-    : (drillHintSquares ?? reviewArrow ?? null)
+  // study aids, so they stay visible even when the setting is off. Drills
+  // have their own toggle that hides every green rectangle in the drill panel.
+  const recommendationSquares =
+    drillOpen && !showDrillSquares
+      ? null
+      : showBestMove
+        ? (explorerSquares ?? fallbackSquares)
+        : (drillHintSquares ?? reviewArrow ?? null)
   const tipFrom = previewArrow?.from ?? recommendationSquares?.from ?? null
   const tipTo = previewArrow?.to ?? recommendationSquares?.to ?? null
   // ★ is the saved explorer-engine move. Green squares still fall back to
@@ -2955,6 +2962,11 @@ export default function App() {
         onRestart={restartDrill}
         onShowHint={() => setDrillHintRevealed(true)}
         hintRevealed={drillHintRevealed}
+        showSquares={showDrillSquares}
+        onShowSquaresChange={(show) => {
+          localStorage.setItem(DRILL_SQUARES_KEY, show ? '1' : '0')
+          setShowDrillSquares(show)
+        }}
         status={drillStatus}
         celebrate={drillStatus === 'complete' && !drillMistakes}
         onScrubPly={scrubDrillTo}

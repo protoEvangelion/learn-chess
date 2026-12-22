@@ -1,6 +1,6 @@
 import { type FC } from 'react'
 import { AnimatePresence } from 'motion/react'
-import { ChevronRight, ExternalLink, Eye, Lightbulb, RotateCcw, Undo2 } from 'lucide-react'
+import { ChevronRight, ExternalLink, Eye, EyeOff, Lightbulb, RotateCcw, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PixelButton } from '@/components/ui/PixelButton'
 import { HaloPolishedNotification } from '@/components/ui/halo-notification'
@@ -54,6 +54,9 @@ type Props = {
   onRestart: () => void
   onShowHint: () => void
   hintRevealed: boolean
+  /** Green recommendation squares on the board while drilling. */
+  showSquares: boolean
+  onShowSquaresChange: (show: boolean) => void
   status: 'idle' | 'playing' | 'complete'
   /** Clean clear (no wrong moves) — triggers confetti. */
   celebrate?: boolean
@@ -102,6 +105,8 @@ export const DrillDialog: FC<Props> = ({
   onRestart,
   onShowHint,
   hintRevealed,
+  showSquares,
+  onShowSquaresChange,
   status,
   celebrate = false,
   onScrubPly,
@@ -310,17 +315,12 @@ export const DrillDialog: FC<Props> = ({
                       </span>
                     </SelectLabel>
                     {section.lines.map((l) => {
-                      const lineNo =
-                        openingLines.findIndex((x) => x.id === l.id) + 1
                       const done = progress.discovered.includes(l.id)
                       const perfect = (progress.perfected[l.id] ?? 0) >= 3
                       const flag = perfect ? '★★★' : done ? '★' : ''
                       return (
                         <SelectItem key={l.id} value={l.id} textValue={l.name}>
                           <span className="drill-line-select-row">
-                            <span className="text-muted-foreground">
-                              #{lineNo}
-                            </span>
                             <span>{l.name}</span>
                             {flag ? (
                               <span className="text-muted-foreground">
@@ -352,6 +352,22 @@ export const DrillDialog: FC<Props> = ({
               >
                 <Lightbulb data-icon="inline-start" />
                 {hintRevealed ? 'Hint on' : 'Hint'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={showSquares ? 'secondary' : 'outline'}
+                className="drill-action-btn"
+                onClick={() => onShowSquaresChange(!showSquares)}
+                aria-pressed={showSquares}
+                title="Green hint squares on the board"
+              >
+                {showSquares ? (
+                  <Eye data-icon="inline-start" />
+                ) : (
+                  <EyeOff data-icon="inline-start" />
+                )}
+                {showSquares ? 'Squares on' : 'Squares off'}
               </Button>
               <Button
                 type="button"
@@ -397,9 +413,7 @@ export const DrillDialog: FC<Props> = ({
             {shownLine ? (
               <p className="drill-line-summary">
                 {lineNumber > 0 ? (
-                  <span className="drill-line-eco">
-                    #{lineNumber} · {openingTitle} —{' '}
-                  </span>
+                  <span className="drill-line-eco">{openingTitle} — </span>
                 ) : null}
                 {positionNote}
               </p>

@@ -610,6 +610,7 @@ export const BEST_MOVE_KEY = 'chess-3d:showBestMove'
 export const BEST_MOVE_DELAY_KEY = 'chess-3d:bestMoveDelaySec'
 export const FPS_KEY = 'chess-3d:showFps'
 export const MOVE_INDICATORS_KEY = 'chess-3d:showMoveIndicators'
+export const DRILL_SQUARES_KEY = 'chess-3d:drillSquares'
 
 export const AUTO_FLIP_KEY = 'chess-3d:autoFlip'
 /**
@@ -666,6 +667,11 @@ export function loadShowFps(): boolean {
 /** Move-safety washes/icons + threatened-piece rings. Default on. */
 export function loadShowMoveIndicators(): boolean {
   return localStorage.getItem(MOVE_INDICATORS_KEY) !== '0'
+}
+
+/** Green recommendation squares while drilling. Default on. */
+export function loadShowDrillSquares(): boolean {
+  return localStorage.getItem(DRILL_SQUARES_KEY) !== '0'
 }
 
 export function getBoardTheme(id: string): BoardTheme {
