@@ -1,4 +1,4 @@
-import type { DrillLine, DrillMove, DrillMoveAlert } from '@/lib/drills/types'
+import type { DrillLine, DrillMove, DrillMoveAlert, DrillSide } from '@/lib/drills/types'
 
 /**
  * Caro-Kann drills. Fun traps from
@@ -25,6 +25,7 @@ function line(
   summary: string,
   eco: string,
   moves: DrillMove[],
+  side: DrillSide = 'black',
 ): DrillLine {
   return {
     id,
@@ -32,7 +33,7 @@ function line(
     summary,
     eco,
     family: 'caro-kann',
-    side: 'black',
+    side,
     opening: 'caro-kann',
     moves,
   }
@@ -133,6 +134,30 @@ export const CARO_KANN_LINES: DrillLine[] = [
         },
       ),
     ],
+  ),
+  line(
+    'caro-smothered-mate',
+    'Smothered mate — deliver Nd6#',
+    'The same trap from White’s side: Qe2 sets up Nd6#, and …Nd7 walks straight into it.',
+    'B18',
+    [
+      ply('e4', 'We open with the king pawn to e4.'),
+      ply('c6', 'They start the Caro-Kann with c6.'),
+      ply('d4', 'We take the center with d4.'),
+      ply('d5', 'They hit back with d5.'),
+      ply('Nc3', 'We develop the knight to c3 and offer the pawn.'),
+      ply('dxe4', 'They take on e4.'),
+      ply('Nxe4', 'We recapture with the knight, eyeing d6.'),
+      ply('Bf5', 'They develop the bishop to f5.'),
+      ply(
+        'Qe2',
+        'The trap move: queen to e2. It leaves d4 hanging, but it aims the knight at d6.',
+        { revealIdea: true },
+      ),
+      ply('Nd7', 'They take the bait and play Nd7 — the knight blocks its own king.'),
+      ply('Nd6#', 'Knight to d6. Smothered mate — done.'),
+    ],
+    'white',
   ),
   line(
     'caro-trap-h-rook',

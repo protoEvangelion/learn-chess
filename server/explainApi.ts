@@ -34,6 +34,7 @@ type OpeningLineInput = {
   name: string
   eco?: string
   summary: string
+  side?: 'white' | 'black'
   moves: Array<{ san: string; hint?: string }>
 }
 
@@ -1989,6 +1990,7 @@ export async function handleExplainApi(
               name: line.name,
               eco: line.eco,
               summary: line.summary ?? '',
+              side: line.side,
               moves: line.moves,
             })
             sendJson(res, 200, card)

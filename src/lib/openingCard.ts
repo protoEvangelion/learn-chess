@@ -36,6 +36,7 @@ export async function fetchOpeningCard(line: DrillLine): Promise<OpeningCard> {
           name: line.name,
           eco: line.eco,
           summary: line.summary,
+          side: line.side,
           moves: line.moves.map((m) => ({ san: m.san, hint: m.hint })),
         },
       }),

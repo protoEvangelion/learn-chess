@@ -6,6 +6,8 @@ export type OpeningLineInput = {
   name: string
   eco?: string
   summary: string
+  /** Who the learner plays. Caro-Kann lines default to Black when omitted. */
+  side?: 'white' | 'black'
   moves: Array<{ san: string; hint?: string }>
 }
 
@@ -109,6 +111,11 @@ function caroFamilyDetails(id: string) {
       themes: ['smothered mate', 'Qe2 pin', 'White trap'],
       whitePlan: 'After …Bf5, put the queen on e2 and mate with Nd6 if Black plays …Nd7.',
       blackPlan: 'Do not play …Nd7 while the e-pawn is pinned. Develop another way.',
+    },
+    'caro-smothered-mate': {
+      themes: ['smothered mate', 'Qe2', 'Nd6#'],
+      whitePlan: 'Play e4, d4, Nc3 and Nxe4, put the queen on e2, and mate with Nd6 when Black plays …Nd7.',
+      blackPlan: 'Do not play …Nd7 while the e-pawn is pinned. Punish the early queen with …Qxd4.',
     },
     'caro-trap-h-rook': {
       themes: ['h-pawn storm', 'rook sack', 'promotion'],
@@ -220,7 +227,8 @@ function curateCard(line: OpeningLineInput): StoredCard {
   const tactical = /trap|mate|bait|fork|pin|skewer|sacrifice|hunt|attack/i.test(
     `${line.name} ${line.summary}`,
   )
-  const playerStep = line.id.startsWith('caro-') ? 1 : 0
+  const side = line.side ?? (line.id.startsWith('caro-') ? 'black' : 'white')
+  const playerStep = side === 'black' ? 1 : 0
   const hinted = line.moves
     .filter((_, index) => index % 2 === playerStep)
     .map((move) => move.hint?.trim())

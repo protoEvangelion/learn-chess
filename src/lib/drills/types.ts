@@ -163,6 +163,7 @@ const SECTION_BY_LINE: Record<string, DrillSectionId> = {
   'long-castle-battery': 'attacks',
   'pinpoint-attack': 'attacks',
   // Caro-Kann
+  'caro-smothered-mate': 'traps',
   'caro-alien-gambit': 'traps',
 }
 
