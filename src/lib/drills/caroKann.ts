@@ -1,4 +1,4 @@
-import type { DrillLine, DrillMove, DrillMoveAlert, DrillSide } from '@/lib/drills/types'
+import type { DrillLine, DrillMove, DrillMoveAlert } from '@/lib/drills/types'
 
 /**
  * Caro-Kann drills. Fun traps from
@@ -25,7 +25,6 @@ function line(
   summary: string,
   eco: string,
   moves: DrillMove[],
-  side: DrillSide = 'black',
 ): DrillLine {
   return {
     id,
@@ -33,7 +32,7 @@ function line(
     summary,
     eco,
     family: 'caro-kann',
-    side,
+    side: 'black',
     opening: 'caro-kann',
     moves,
   }
@@ -110,7 +109,7 @@ export const CARO_KANN_LINES: DrillLine[] = [
   line(
     'caro-trap-nd6',
     'White trap — smothered mate',
-    'A White trap: the queen leaves d4 hanging, but the mate comes first, so do not take.',
+    'A White trap played to the finish: Nd7 walks into smothered mate, Nd6#.',
     'B18',
     [
       e4,
@@ -123,41 +122,17 @@ export const CARO_KANN_LINES: DrillLine[] = [
       ply('Bf5', 'We develop the bishop to f5.'),
       ply('Qe2', 'They put the queen on e2. d4 is hanging, and Nd7 would walk into mate.'),
       ply(
-        'Qxd4',
-        'We take the hanging d-pawn and punish the early queen move.',
+        'Nd7',
+        'Play Nd7 to watch the trap finish. In a real game, Qxd4 punishes the early queen instead.',
         {
-          title: 'STOP',
+          title: 'TRAP',
           description:
-            "If you play the natural-looking Nd7, it's smothered mate (Nd6#). Play Qxd4 to punish this attack.",
+            "Nd7 is the blunder: Nd6# is smothered mate, because the queen on e2 pins the e-pawn. In a real game, play Qxd4 to punish the attack.",
           rimVariant: 'destructive',
-          preview: ['Nd7', 'Nd6#'],
         },
       ),
+      ply('Nd6#', 'Knight to d6 — smothered mate. Done.'),
     ],
-  ),
-  line(
-    'caro-smothered-mate',
-    'Smothered mate — deliver Nd6#',
-    'The same trap from White’s side: Qe2 sets up Nd6#, and …Nd7 walks straight into it.',
-    'B18',
-    [
-      ply('e4', 'We open with the king pawn to e4.'),
-      ply('c6', 'They start the Caro-Kann with c6.'),
-      ply('d4', 'We take the center with d4.'),
-      ply('d5', 'They hit back with d5.'),
-      ply('Nc3', 'We develop the knight to c3 and offer the pawn.'),
-      ply('dxe4', 'They take on e4.'),
-      ply('Nxe4', 'We recapture with the knight, eyeing d6.'),
-      ply('Bf5', 'They develop the bishop to f5.'),
-      ply(
-        'Qe2',
-        'The trap move: queen to e2. It leaves d4 hanging, but it aims the knight at d6.',
-        { revealIdea: true },
-      ),
-      ply('Nd7', 'They take the bait and play Nd7 — the knight blocks its own king.'),
-      ply('Nd6#', 'Knight to d6. Smothered mate — done.'),
-    ],
-    'white',
   ),
   line(
     'caro-trap-h-rook',
